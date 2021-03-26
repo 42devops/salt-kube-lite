@@ -2,7 +2,7 @@ include:
   - packages
   - motd
   - sysctl
-  - salt.minion
+  # - salt.minion
   - etc-hosts
 
 # # disable systsem-resolved
