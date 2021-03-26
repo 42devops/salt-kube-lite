@@ -31,7 +31,8 @@ if [[ $(hostname -s) == 'salt' ]]; then
   mkdir -p /etc/salt
   echo -e 'roles:\n  - salt\n  - ca\n  - kube-master\n  - etcd\n' > /etc/salt/grains
   curl -L https://bootstrap.saltstack.com -o /tmp/install_salt.sh
-  sh /tmp/install_salt.sh -M stable 2018.3.3
+  sh /tmp/install_salt.sh -M
+  sh /tmp/install_salt.sh
 cat > /etc/salt/master << EOFM
 auto_accept: True
 peer:
@@ -54,7 +55,7 @@ else
   mkdir -p /etc/salt
   echo -e 'roles:\n  - kube-minion\n  - etcd\n' > /etc/salt/grains
   curl -L https://bootstrap.saltstack.com -o /tmp/install_salt.sh
-  sh /tmp/install_salt.sh stable 2018.3.3
+  sh /tmp/install_salt.sh
 fi
 cat > /etc/salt/minion << EOFS
 master: salt
@@ -69,7 +70,7 @@ SCRIPT
 Vagrant.configure("2") do |config|
   hosts.each do |name, ip|
     config.vm.define name do |machine|
-      machine.vm.box = "bento/ubuntu-18.04"
+      machine.vm.box = "bento/ubuntu-20.04"
       machine.vm.box_check_update = false
       machine.ssh.insert_key = false
       machine.vm.hostname = name
@@ -83,7 +84,7 @@ Vagrant.configure("2") do |config|
           else
             v.customize ["modifyvm", :id, "--memory", 2048]
           end
-       end
+        end
     end
   end
 end
