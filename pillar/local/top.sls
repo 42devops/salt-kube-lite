@@ -15,7 +15,7 @@ local:
   'roles:salt':
     - match: grain
     - salt.master
-    - salt.ssh
+    # - salt.ssh
   'roles:ca':
     - match: grain
     - kube.ca
