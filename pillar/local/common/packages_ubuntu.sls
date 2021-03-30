@@ -11,6 +11,6 @@ packages:
       pkgs:
         - wget
         - git
-        - python-m2crypto
+        - python3-m2crypto
         - ipvsadm
 

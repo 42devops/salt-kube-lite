@@ -1,11 +1,13 @@
+# -*- coding: utf-8 -*-
+# vim: ft=sls
 {% from "salt/map.jinja" import salt_settings with context %}
 
-drop-saltstack-pkgrepo:
+salt-pkgrepo-clean-saltstack-debian:
   pkgrepo.absent:
     - name: {{ salt_settings.pkgrepo }}
   file.absent:
     - name: /etc/apt/sources.list.d/saltstack.list
 
-drop-saltstack-apt-key:
+salt-pkgrepo-clean-saltstack-debian-apt-key:
   file.absent:
     - name: /etc/apt/trusted.gpg.d/saltstack.gpg
