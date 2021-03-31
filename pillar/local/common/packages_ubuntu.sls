@@ -7,6 +7,7 @@ packages:
       - openssl
       - conntrack
       - socat
+      - ipset
     required:
       pkgs:
         - wget
