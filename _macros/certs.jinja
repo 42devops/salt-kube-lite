@@ -64,6 +64,12 @@
   {%- endif -%}
 {%- endif -%}
 
+{%- set caserver_list = salt['mine.get']('roles:ca', 'ca.crt', tgt_type='grain').keys() -%}
+{%- set caserver_list_split = [] -%}
+{%- for item in caserver_list -%}
+  {%- do caserver_list_split.append(item) -%}
+{%- endfor -%}
+
 {{ key }}:
   x509.private_key_managed:
     - bits: 4096
@@ -73,16 +79,11 @@
     - require:
       - sls:  cert.require
       - file: /etc/pki
-{%- set caserver_list = salt['mine.get']('roles:ca', 'ca.crt', tgt_type='grain').keys() -%}
-{%- set caserver_list_split = [] -%}
-{%- for item in caserver_list -%}
-  {%- do caserver_list_split.append(item) -%}
-{%- endfor -%}
 
 {{ crt }}:
   caasp_retriable.retry:
     - target: x509.certificate_managed
-    - ca_server: {{ caserver_list_split[0] }}
+    - ca_server: {{ caserver_list_split | first }}
     - signing_policy: minion
     - public_key: {{ key }}
   {%- if cn %}
