@@ -4,12 +4,12 @@ the lite version for cleanup salt-kube project and support new kubernetes, full 
 
 ## 1. Package version
 
-- Ubuntu 18.04
-- Saltstack 2018.3.3
+- Ubuntu 20.04
+- Saltstack 3003
 - Etcd v3.3.20
 - Containerd 1.3.4
 - Cilium v1.7.2
-- Kubernetes v1.17.5
+- Kubernetes v1.17.17
 - CoreDNS v1.5.0
 
 ## 2. How to quickstart on local
