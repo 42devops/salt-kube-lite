@@ -7,10 +7,11 @@ packages:
       - openssl
       - conntrack
       - socat
+      - ipset
     required:
       pkgs:
         - wget
         - git
-        - python-m2crypto
+        - python3-m2crypto
         - ipvsadm
 
