@@ -23,17 +23,17 @@ all: formulas
 	@rsync -a ./formulas/ ./dist/formulas/ --delete
 	@rsync -a ./pillar/$(env) ./dist/pillar/ --delete
 	@echo "copy local install file to ./dist. Enjoy!"
-	@rsync -a scripts/binaries/kube-apiserver dist/formulas/kube-apiserver/files
-	@rsync -a scripts/binaries/kube-controller-manager dist/formulas/kube-controller-manager/files
-	@rsync -a scripts/binaries/kube-scheduler dist/formulas/kube-scheduler/files
-	@rsync -a scripts/binaries/kubectl dist/formulas/kubectl/files
-	@rsync -a scripts/binaries/kube-proxy dist/formulas/kube-proxy/files
-	@rsync -a scripts/binaries/kubelet dist/formulas/kubelet/files
-	@rsync -a scripts/binaries/etcd-v$(ETCD_VERSION)-linux-amd64.tar.gz dist/formulas/etcd/files
-	@rsync -a scripts/binaries/cni-plugins-linux-amd64-$(CNI_PLUGINS_VERSION).tgz dist/formulas/kube-cni/cni/files
-	@rsync -a scripts/binaries/containerd-$(CONTAINERD_VERSION).linux-amd64.tar.gz dist/formulas/containerd/files
-	@rsync -a scripts/binaries/crictl-$(CRICTL_VERSION)-linux-amd64.tar.gz dist/formulas/containerd/files
-	@rsync -a scripts/binaries/runc.amd64 dist/formulas/containerd/files
+	@rsync -a scripts/binaries/kube-apiserver dist/formulas/kube-apiserver/files/
+	@rsync -a scripts/binaries/kube-controller-manager dist/formulas/kube-controller-manager/files/
+	@rsync -a scripts/binaries/kube-scheduler dist/formulas/kube-scheduler/files/
+	@rsync -a scripts/binaries/kubectl dist/formulas/kubectl/files/
+	@rsync -a scripts/binaries/kube-proxy dist/formulas/kube-proxy/files/
+	@rsync -a scripts/binaries/kubelet dist/formulas/kubelet/files/
+	@rsync -a scripts/binaries/etcd-v$(ETCD_VERSION)-linux-amd64.tar.gz dist/formulas/etcd/files/
+	@rsync -a scripts/binaries/cni-plugins-linux-amd64-$(CNI_PLUGINS_VERSION).tgz dist/formulas/kube-cni/cni/files/
+	@rsync -a scripts/binaries/containerd-$(CONTAINERD_VERSION).linux-amd64.tar.gz dist/formulas/containerd/files/
+	@rsync -a scripts/binaries/crictl-$(CRICTL_VERSION)-linux-amd64.tar.gz dist/formulas/containerd/files/
+	@rsync -a scripts/binaries/runc.amd64 dist/formulas/containerd/files/
 	@echo $(GIT_SHA) > ./dist/SHA
 	@find ./dist -type f | sort | xargs $(SHASUM) | sed "s;./dist;/srv;" > MANIFEST
 	@$(SHASUM) MANIFEST | cut -d\  -f1 > MANIFEST.sha256
