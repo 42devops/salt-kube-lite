@@ -26,7 +26,6 @@ etcd_package_download:
     - source: {{ package_url }}/{{ etcd_package }}-{{ etcd_version }}-linux-amd64.tar.gz
 {% endif %}
     - source_hash: sha256={{ etcd_hash }}
-    - skip_verify: True
     - unless: test -f /usr/local/bin/etcd
 
 etcd_package_extract:
@@ -59,6 +58,8 @@ etcd_data_path:
   file.directory:
     - name: {{ etcd_datadir }}
     - makedirs: True
+    - dir_mode: 700
+    - file_mode: 700
     - user: etcd
     - group: etcd
     - require:

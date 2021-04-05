@@ -6,11 +6,11 @@ the lite version for cleanup salt-kube project and support new kubernetes, full 
 
 - Ubuntu 20.04
 - Saltstack 3003
-- Etcd v3.3.20
-- Containerd 1.3.4
-- Cilium v1.7.2
-- Kubernetes v1.17.17
-- CoreDNS v1.5.0
+- Etcd v3.4.10
+- Containerd 1.4.4
+- Cilium v1.9.5
+- Kubernetes v1.18.6
+- CoreDNS v1.7.0
 
 ## 2. How to quickstart on local
 
@@ -70,9 +70,10 @@ add it into this files:
 
 ## 3. TODO
 
-- [x] remove Docker, add Containerd as default container runtime
-- [x] remove Flannel, add Cilium as default network
-- [x] upgrade cilium v1.7.2 version
+- [x] Upgrade Salt to 30003
+- [x] Upgrade kubernetes to v1.18.6
+- [x] Upgrade Ubuntu to 20.04
+- [x] Upgrade Cilium to 1.9.5
 - [ ] add terraform to provision cloud resources
 - ...
 

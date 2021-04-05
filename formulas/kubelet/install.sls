@@ -3,17 +3,6 @@
 {% set hash = salt.caasp_pillar.get('kubernetes:lookup:kubelet:hash') %}
 {% set local_install = salt.caasp_pillar.get('kubernetes:lookup:local_install') %}
 
-# {% if grains['os_family'] == "Suse" %}
-# suse_network_repo_added:
-#   pkgrepo.managed:
-#     - humanname: SuSe Network management (SLE_12_SP3)
-#     - mirrorlist:  https://download.opensuse.org/repositories/network:utilities/SLE_12_SP3
-#     - gpgcheck: 0
-#     - enabled: true
-#     - refresh: true
-# {% endif %}
-
-
 kubelet-package-download:
   file.managed:
     - name: /usr/local/bin/kubelet
@@ -24,7 +13,6 @@ kubelet-package-download:
 {% endif %}
     - source_hash: sha256={{ hash }}
     - mode: 711
-    - skip_verify: True
     - unless: test -f /usr/local/bin/kubelet
 
 configure-kubelet-service:

@@ -4,14 +4,14 @@ PACKAGE = "salt_config-$(GIT_SHA).tgz"
 SHASUM = $(shell test `uname` == 'Darwin' && echo shasum -a 256 || echo sha256sum)
 ONI = "👹"
 env := "local"
-KUBE_VERSION := "1.17.5"
-ETCD_VERSION := "3.3.20"
-CNI_PLUGINS_VERSION := "v0.8.5"
-CONTAINERD_VERSION := "1.3.4"
-CRICTL_VERSION := "v1.17.0"
+KUBE_VERSION := "1.18.6"
+ETCD_VERSION := "3.4.10"
+CNI_PLUGINS_VERSION := "v0.8.6"
+CONTAINERD_VERSION := "1.4.4"
+CRICTL_VERSION := "v1.18.0"
 
 
-all: formulas
+all:
 	@mkdir -p dist
 	@rsync -a ./salt/$(env) ./dist/salt/ --delete
 	@rsync -a ./_grains/ ./dist/salt/$(env)/_grains/ --delete
@@ -31,7 +31,7 @@ all: formulas
 	@rsync -a scripts/binaries/kubelet dist/formulas/kubelet/files/
 	@rsync -a scripts/binaries/etcd-v$(ETCD_VERSION)-linux-amd64.tar.gz dist/formulas/etcd/files/
 	@rsync -a scripts/binaries/cni-plugins-linux-amd64-$(CNI_PLUGINS_VERSION).tgz dist/formulas/kube-cni/cni/files/
-	@rsync -a scripts/binaries/containerd-$(CONTAINERD_VERSION).linux-amd64.tar.gz dist/formulas/containerd/files/
+	@rsync -a scripts/binaries/containerd-$(CONTAINERD_VERSION)-linux-amd64.tar.gz dist/formulas/containerd/files/
 	@rsync -a scripts/binaries/crictl-$(CRICTL_VERSION)-linux-amd64.tar.gz dist/formulas/containerd/files/
 	@rsync -a scripts/binaries/runc.amd64 dist/formulas/containerd/files/
 	@echo $(GIT_SHA) > ./dist/SHA
@@ -49,6 +49,9 @@ localinstall:
 	@rsync -a scripts/binaries/kubelet dist/formulas/kubelet/files
 	@rsync -a scripts/binaries/etcd-v$(ETCD_VERSION)-linux-amd64.tar.gz dist/formulas/etcd/files
 	@rsync -a scripts/binaries/cni-plugins-linux-amd64-$(CNI_PLUGINS_VERSION).tgz dist/formulas/kube-cni/cni/files
+	@rsync -a scripts/binaries/containerd-$(CONTAINERD_VERSION).linux-amd64.tar.gz dist/formulas/containerd/files/
+	@rsync -a scripts/binaries/crictl-$(CRICTL_VERSION)-linux-amd64.tar.gz dist/formulas/containerd/files/
+	@rsync -a scripts/binaries/runc.amd64 dist/formulas/containerd/files
 lint:
 	@tests/lint.sh
 

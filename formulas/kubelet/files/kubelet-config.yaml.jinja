@@ -53,6 +53,8 @@ evictionHard:
   memory.available: 100Mi
   nodefs.available: 10%
   nodefs.inodesFree: 5%
+featureGates:
+  RotateKubeletServerCertificate: true
 evictionPressureTransitionPeriod: 5m0s
 enableControllerAttachDetach: true
 makeIPTablesUtilChains: true
