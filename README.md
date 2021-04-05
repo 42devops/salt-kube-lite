@@ -70,7 +70,7 @@ add it into this files:
 
 ## 3. TODO
 
-- [x] Upgrade Salt to 30003
+- [x] Upgrade Salt to 3003
 - [x] Upgrade kubernetes to v1.18.6
 - [x] Upgrade Ubuntu to 20.04
 - [x] Upgrade Cilium to 1.9.5
