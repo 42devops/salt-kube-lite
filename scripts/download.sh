@@ -30,7 +30,7 @@ pushd $(dirname $0)
 mkdir -p binaries
 
 # ectd
-ETCD_VERSION=${ETCD_VERSION:-"3.3.20"}
+ETCD_VERSION=${ETCD_VERSION:-"3.4.10"}
 ETCD="etcd-v${ETCD_VERSION}-linux-amd64"
 echo "Prepare etcd ${ETCD_VERSION} release ..."
 grep -q "^${ETCD_VERSION}\$" binaries/.etcd 2>/dev/null || {
@@ -39,7 +39,7 @@ grep -q "^${ETCD_VERSION}\$" binaries/.etcd 2>/dev/null || {
 }
 
 # k8s
-KUBE_VERSION=${KUBE_VERSION:-"1.17.17"}
+KUBE_VERSION=${KUBE_VERSION:-"1.18.6"}
 echo "Prepare kubernetes ${KUBE_VERSION} release ..."
 grep -q "^${KUBE_VERSION}\$" binaries/.kubernetes 2>/dev/null || {
  curl -L "https://storage.googleapis.com/kubernetes-release/release/v${KUBE_VERSION}/bin/linux/amd64/kube-apiserver" -o binaries/kube-apiserver
@@ -52,7 +52,7 @@ grep -q "^${KUBE_VERSION}\$" binaries/.kubernetes 2>/dev/null || {
 }
 
 # cni-plugins
-CNI_PLUGINS_VERSION=${CNI_PLUGINS_VERSION:-"v0.8.5"}
+CNI_PLUGINS_VERSION=${CNI_PLUGINS_VERSION:-"v0.8.6"}
 CNI_PLUGINS="cni-plugins-linux-amd64-${CNI_PLUGINS_VERSION}"
 echo "Prepare CNI_PLUGINS ${CNI_PLUGINS_VERSION} release ..."
 grep -q "^${CNI_PLUGINS_VERSION}\$" binaries/.CNI_PLUGINS 2>/dev/null || {
@@ -61,8 +61,8 @@ grep -q "^${CNI_PLUGINS_VERSION}\$" binaries/.CNI_PLUGINS 2>/dev/null || {
 }
 
 #containerd
-CONTAINERD_VERSION=${CONTAINERD_VERSION:-"1.3.4"}
-CONTAINERD="containerd-${CONTAINERD_VERSION}.linux-amd64"
+CONTAINERD_VERSION=${CONTAINERD_VERSION:-"1.4.4"}
+CONTAINERD="containerd-${CONTAINERD_VERSION}-linux-amd64"
 echo "Prepare CONTAINERD ${CONTAINERD_VERSION} release ..."
 grep -q "^${CONTAINERD_VERSION}\$" binaries/.containerd 2>/dev/null || {
   curl -L https://github.com/containerd/containerd/releases/download/v${CONTAINERD_VERSION}/${CONTAINERD}.tar.gz -o binaries/${CONTAINERD}.tar.gz
@@ -70,7 +70,7 @@ grep -q "^${CONTAINERD_VERSION}\$" binaries/.containerd 2>/dev/null || {
 }
 
 #runc
-RUNC_VERSION=${RUNC_VERSION:-"v1.0.0-rc10"}
+RUNC_VERSION=${RUNC_VERSION:-"v1.0.0-rc91"}
 echo "Prepare runc ${RUNC_VERSION} release ..."
 grep -q "^${RUNC_VERSION}\$" binaries/.runc 2>/dev/null || {
   curl -L https://github.com/opencontainers/runc/releases/download/${RUNC_VERSION}/runc.amd64 -o binaries/runc.amd64
@@ -79,7 +79,7 @@ grep -q "^${RUNC_VERSION}\$" binaries/.runc 2>/dev/null || {
 
 
 #cri-tools
-CRITOOLS_VERSION=${CRITOOLS_VERSION:-"1.17.0"}
+CRITOOLS_VERSION=${CRITOOLS_VERSION:-"1.18.0"}
 CRITOOLS="crictl-v${CRITOOLS_VERSION}-linux-amd64"
 echo "Prepare CRITOOLS ${CRITOOLS_VERSION} release ..."
 grep -q "^${CRITOOLS_VERSION}\$" binaries/.critools 2>/dev/null || {

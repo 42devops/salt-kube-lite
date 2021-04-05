@@ -5,15 +5,15 @@
 {% set runc_package_hash = salt.caasp_pillar.get('runc:hash') %}
 upload_containerd_package:
   file.managed:
-    - name: /tmp/containerd-{{ containerd_version }}.linux-amd64.tar.gz
-    - source: salt://containerd/files/containerd-{{ containerd_version }}.linux-amd64.tar.gz
+    - name: /tmp/containerd-{{ containerd_version }}-linux-amd64.tar.gz
+    - source: salt://containerd/files/containerd-{{ containerd_version }}-linux-amd64.tar.gz
     - source_hash: sha256={{ containerd_package_hash }}
     - unless: test -f /usr/local/bin/containerd
 
 
 uarchive_containerd_package:
   cmd.wait:
-    - name: tar xzf /tmp/containerd-{{ containerd_version }}.linux-amd64.tar.gz -C /tmp
+    - name: tar xzf /tmp/containerd-{{ containerd_version }}-linux-amd64.tar.gz -C /tmp
     - unless: test -f /usr/local/bin/containerd
     - watch:
       - file: upload_containerd_package

@@ -13,7 +13,6 @@ kube-proxy-package-download:
 {% endif %}
     - source_hash: sha256={{ hash }}
     - mode: 711
-    - skip_verify: True
     - unless: test -f /usr/local/bin/kube-proxy
 
 configure-kube-proxy-service:

@@ -1,10 +1,10 @@
 kubernetes:
   lookup:
-    version: v1.17.5
+    version: v1.18.6
     local_install: True
     package_url: "https://storage.googleapis.com/kubernetes-release/release"
     kube-apiserver:
-      hash: 76309590e505ea0d3650c8328ad6c841fdc145f56992393ee4ab6ffe374b2e57
+      hash: 324f8ef893a38da784c6d9f178ba1074ba2ad6b2d56ab50675d522b547d5a550
       services_cidr: '10.24.0.0/16'
       cluster_ip: '10.24.0.1'
       encryption_key: q7wCru4rcMib0pQl5RX6QavKFZNMGNTfk6jNZwWC5es=
@@ -12,10 +12,14 @@ kubernetes:
       PUBLIC_ADDRESS: '172.16.10.10'
       external_fqdn: ''
     kube-controller-manager:
-      hash: dacd36fe5ac33a84f69acb8996d274432bcad0501162771e8a9b3ff1f4ed1fa5
+      hash: 32e44d4b61f3e64cd3f30b8960a609e67d361b20a65f8564a1e1cd7a71109620
       cluster_cidr: '10.200.0.0/16'
+    kube-proxy:
+      hash: 4974177fc21b6d88272b44d939970ea0de3fc2ce97ee761cc3a156f344c3dfca
+    kube-scheduler:
+      hash: 7f21da6b92a139be44ec73d93bdf7d025b51ada3f3eb2433404dc3e4c7acd915
     kubelet:
-      hash: 1d74192caab21d12e13b3d64e34b6ce4275e25d78022f59a2be6996ee8195863
+      hash: 2eb9baf5a65a7b94c653dbd7af03a768a520961eb27ef369e43ef12711e22d4a
       port: '10250'
       # infra container to use instead of downloading gcr.io/google_containers/pause
       # pod_infra_container_image: 172.21.3.76:5000/k8s/pause-amd64:3.1
@@ -91,8 +95,8 @@ kube_log_level:   '2'
 # CNI network configuration
 cni:
   plugin: 'cilium'
-  cilium_version: 'v1.7.2'
-  cni_plugins_version: 'v0.8.5'
-  cni_plugins_hash: 'bd682ffcf701e8f83283cdff7281aad0c83b02a56084d6e601216210732833f9'
+  cilium_version: 'v1.9.5'
+  cni_plugins_version: 'v0.8.6'
+  cni_plugins_hash: '994fbfcdbb2eedcfa87e48d8edb9bb365f4e2747a7e47658482556c12fd9b2f5'
 
 

@@ -12,7 +12,7 @@
            pillar['ssl']['crt_file'],
            unless="kubectl -n kube-system --kubeconfig=/var/lib/kubernetes/kubeconfig get secrets/cilium-etcd-secrets") }}
 
-{{ kubectl_apply_dir_template("salt://kube-cni/cilium/files/cilium-1.7/",
+{{ kubectl_apply_dir_template("salt://kube-cni/cilium/files/cilium-1.9.5/",
                               "/etc/kubernetes/addons/cilium/") }}
 
 /etc/kubernetes/policy:

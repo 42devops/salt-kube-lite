@@ -1,7 +1,7 @@
 etcd:
   pkg: 'etcd'
-  version: 'v3.3.20'
-  hash: 'e7afa99cb1a974eb5d35b990193997bb8801bde9d1839fc35b5feeb7a963372e'
+  version: 'v3.4.10'
+  hash: 'a4d729f9f89d33f65380e1f1c5fa3ce625971d5dab169f9e57f91e8649f122f2'
   data_dir: '/var/lib/etcd'
   initial-cluster-token: 'k8s-etcd-cluster'
   local_install: true
