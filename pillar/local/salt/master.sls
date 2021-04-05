@@ -10,14 +10,12 @@ salt:
     auto_accept: True
     peer:
       .*:
-        - vault.generate_token
         - x509.sign_remote_certificate
       stage:
         - state.apply
         - state.sls
     peer_run:
       .*:
-        - vault.generate_token
         - x509.sign_remote_certificate
     file_roots:
       local:
@@ -38,6 +36,3 @@ salt:
         - /srv/reactor/etc-hosts.sls
         - /srv/reactor/sync-modules.sls
         - /srv/reactor/update-mine.sls
-        - /srv/reactor/update-roles.sls
-    vault.url: https://172.16.10.10:8200
-    vault.verify: False

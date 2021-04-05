@@ -1,5 +1,4 @@
 salt:
-    # config for salt-minion
   minion:
     master: salt
     startup_states: highstate
