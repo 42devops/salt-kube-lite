@@ -4,7 +4,8 @@
 hosts = {
   "salt" => "172.16.10.10",
   "minion01" => "172.16.10.21",
-  "minion02" => "172.16.10.22"
+  "minion02" => "172.16.10.22",
+  "monitoring" => "172.16.10.100"
 }
 $script = <<SCRIPT
 
@@ -13,6 +14,7 @@ cat > /etc/hosts << EOF
 172.16.10.21 minion01
 172.16.10.22 minion02
 172.16.10.10 salt
+172.16.10.100 monitoring
 EOF
 swapoff -a
 sed -i '/swap/d' /etc/fstab
@@ -53,7 +55,11 @@ EOFM
   systemctl restart salt-master
 else
   mkdir -p /etc/salt
-  echo -e 'roles:\n  - kube-minion\n  - etcd\n' > /etc/salt/grains
+  if [[ $(hostname -s) == 'monitoring' ]]; then
+    echo -e 'roles:\n  - monitoring\n' > /etc/salt/grains
+  else
+    echo -e 'roles:\n  - kube-minion\n  - etcd\n' > /etc/salt/grains
+  fi
   curl -L https://bootstrap.saltstack.com -o /tmp/install_salt.sh
   sh /tmp/install_salt.sh
 fi

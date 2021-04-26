@@ -15,7 +15,6 @@ local:
   'roles:salt':
     - match: grain
     - salt.master
-    # - salt.ssh
   'roles:ca':
     - match: grain
     - kube.ca
@@ -29,3 +28,6 @@ local:
   'roles:etcd':
     - match: grain
     - etcd
+  'roles:monitoring':
+    - match: grain
+    - grafana

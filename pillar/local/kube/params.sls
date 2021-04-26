@@ -67,9 +67,7 @@ kubernetes:
       - 'ResourceQuota'
       - 'DefaultTolerationSeconds'
 
-# the cluster domain name used for internal infrastructure host <-> host  communication
-internal_infra_domain: 'infra.devops.local'
-ldap_internal_infra_domain: 'dc=infra,dc=devops,dc=local'
+
 paths:
   service_account_key: '/etc/pki/sa.key'
   var_kubelet:    '/var/lib/kubelet'

@@ -8,6 +8,9 @@ packages:
       - conntrack
       - socat
       - ipset
+      - wget
+      - apt-transport-https
+      - software-properties-common
     required:
       pkgs:
         - wget

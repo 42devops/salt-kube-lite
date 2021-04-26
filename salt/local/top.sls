@@ -16,3 +16,6 @@ local:
   'roles:kube-minion':
     - match: grain
     - kube-minion
+  'roles:monitoring':
+    - match: grain
+    - monitoring
