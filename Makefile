@@ -34,6 +34,8 @@ all:
 	@rsync -a scripts/binaries/containerd-$(CONTAINERD_VERSION)-linux-amd64.tar.gz dist/formulas/containerd/files/
 	@rsync -a scripts/binaries/crictl-$(CRICTL_VERSION)-linux-amd64.tar.gz dist/formulas/containerd/files/
 	@rsync -a scripts/binaries/runc.amd64 dist/formulas/containerd/files/
+	@rsync -a scripts/binaries/loki-linux-amd64.zip dist/formulas/loki/files/
+	@rsync -a scripts/binaries/promtail-linux-amd64.zip dist/formulas/promtail/files/
 	@echo $(GIT_SHA) > ./dist/SHA
 	@find ./dist -type f | sort | xargs $(SHASUM) | sed "s;./dist;/srv;" > MANIFEST
 	@$(SHASUM) MANIFEST | cut -d\  -f1 > MANIFEST.sha256

@@ -31,3 +31,6 @@ local:
   'roles:monitoring':
     - match: grain
     - grafana
+  'roles:kube-master':
+    - match: grain
+    - promtail.logtype

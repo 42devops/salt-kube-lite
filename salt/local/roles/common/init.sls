@@ -4,6 +4,7 @@ include:
   - sysctl
   # - salt.minion
   - etc-hosts
+  - promtail
 
 # # disable systsem-resolved
 # systemd-resolved-stop:

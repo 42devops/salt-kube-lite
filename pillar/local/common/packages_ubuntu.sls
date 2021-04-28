@@ -11,6 +11,7 @@ packages:
       - wget
       - apt-transport-https
       - software-properties-common
+      - unzip
     required:
       pkgs:
         - wget

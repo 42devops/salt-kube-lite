@@ -87,5 +87,23 @@ grep -q "^${CRITOOLS_VERSION}\$" binaries/.critools 2>/dev/null || {
   echo ${CRITOOLS_VERSION} > binaries/.critools
 }
 
+#loki
+LOKI_VERSION=${LOKI_VERSION:-"v2.2.1"}
+LOKI="loki-linux-amd64.zip"
+echo "Prepare LOKI ${LOKI_VERSION} release ..."
+grep -q "^${LOKI_VERSION}\$" binaries/.loki 2>/dev/null || {
+  curl -L https://github.com/grafana/loki/releases/download/${LOKI_VERSION}/${LOKI} -o binaries/${LOKI}
+  echo ${LOKI_VERSION} > binaries/.loki
+}
+
+#promtail
+PROMTAIL_VERSION=${PROMTAIL_VERSION:-"v2.2.1"}
+PROMTAIL="promtail-linux-amd64.zip"
+echo "Prepare PROMTAIL ${PROMTAIL_VERSION} release ..."
+grep -q "^${PROMTAIL_VERSION}\$" binaries/.promtail 2>/dev/null || {
+  curl -L https://github.com/grafana/loki/releases/download/${PROMTAIL_VERSION}/${PROMTAIL} -o binaries/${PROMTAIL}
+  echo ${PROMTAIL_VERSION} > binaries/.promtail
+}
+
 echo "Done! All your binaries locate in tests/binaries directory"
 popd
