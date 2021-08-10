@@ -5,11 +5,11 @@ the lite version for cleanup salt-kube project and support new kubernetes, full 
 ## 1. Package version
 
 - Ubuntu 20.04
-- Saltstack 3003
-- Etcd v3.4.10
-- Containerd 1.4.4
+- Saltstack 3003.1
+- Etcd v3.5.0
+- Containerd 1.5.5
 - Cilium v1.9.5
-- Kubernetes v1.18.6
+- Kubernetes v1.21.3
 - CoreDNS v1.7.0
 
 ## 2. How to quickstart on local
