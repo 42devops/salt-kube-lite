@@ -1,10 +1,10 @@
 kubernetes:
   lookup:
-    version: v1.18.6
+    version: v1.21.3
     local_install: True
     package_url: "https://storage.googleapis.com/kubernetes-release/release"
     kube-apiserver:
-      hash: 324f8ef893a38da784c6d9f178ba1074ba2ad6b2d56ab50675d522b547d5a550
+      hash: f8fc46f1acfef88f094bbd6e648d2a00e49687260d5d71fec00bbf96590eb987
       services_cidr: '10.24.0.0/16'
       cluster_ip: '10.24.0.1'
       encryption_key: q7wCru4rcMib0pQl5RX6QavKFZNMGNTfk6jNZwWC5es=
@@ -12,14 +12,14 @@ kubernetes:
       PUBLIC_ADDRESS: '172.16.10.10'
       external_fqdn: ''
     kube-controller-manager:
-      hash: 32e44d4b61f3e64cd3f30b8960a609e67d361b20a65f8564a1e1cd7a71109620
+      hash: 6b813b52e240bc61acafe70434d334c5a21732093552af9be6aaba5bb060b63b
       cluster_cidr: '10.200.0.0/16'
     kube-proxy:
-      hash: 4974177fc21b6d88272b44d939970ea0de3fc2ce97ee761cc3a156f344c3dfca
+      hash: 7283dfb06c13590cc34c524ca902b9a0d748394bb27e8b6d7b967d0a31556a80
     kube-scheduler:
-      hash: 7f21da6b92a139be44ec73d93bdf7d025b51ada3f3eb2433404dc3e4c7acd915
+      hash: 9e75952e5df826ec2e43314bd83cf39f9728e80ea0680a39cb8cc4c5c940e903
     kubelet:
-      hash: 2eb9baf5a65a7b94c653dbd7af03a768a520961eb27ef369e43ef12711e22d4a
+      hash: 5bd542d656caabd75e59757a3adbae3e13d63c7c7c113d2a72475574c3c640fe
       port: '10250'
       # infra container to use instead of downloading gcr.io/google_containers/pause
       # pod_infra_container_image: 172.21.3.76:5000/k8s/pause-amd64:3.1
@@ -70,6 +70,7 @@ kubernetes:
 
 paths:
   service_account_key: '/etc/pki/sa.key'
+  service_account_crt: '/etc/pki/sa.crt'
   var_kubelet:    '/var/lib/kubelet'
   kubeconfig:     '/var/lib/kubernetes/kubeconfig'
   kube_scheduler_config: '/var/lib/kubernetes/kube-scheduler.kubeconfig'
@@ -94,7 +95,7 @@ kube_log_level:   '2'
 cni:
   plugin: 'cilium'
   cilium_version: 'v1.9.5'
-  cni_plugins_version: 'v0.8.6'
-  cni_plugins_hash: '994fbfcdbb2eedcfa87e48d8edb9bb365f4e2747a7e47658482556c12fd9b2f5'
+  cni_plugins_version: 'v0.9.1'
+  cni_plugins_hash: '962100bbc4baeaaa5748cdbfce941f756b1531c2eadb290129401498bfac21e7'
 
 

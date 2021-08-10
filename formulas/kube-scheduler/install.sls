@@ -25,17 +25,6 @@ configure-kube-scheduler-service:
     - onchanges:
       - file: configure-kube-scheduler-service
 
-configure_scheduler-kubeconfig:
-  file.managed:
-    - name: /etc/kubernetes/kube-scheduler.yaml
-    - source: salt://kube-scheduler/files/kube-scheduler.yaml.jinja
-    - template: jinja
-    - makedirs: True
-  module.run:
-    - name: service.systemctl_restart
-    - onchanges:
-      - file: configure-kube-scheduler-service
-
 kube-scheduler_running:
   service.running:
     - name: kube-scheduler

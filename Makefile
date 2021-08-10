@@ -4,11 +4,11 @@ PACKAGE = "salt_config-$(GIT_SHA).tgz"
 SHASUM = $(shell test `uname` == 'Darwin' && echo shasum -a 256 || echo sha256sum)
 ONI = "👹"
 env := "local"
-KUBE_VERSION := "1.18.6"
-ETCD_VERSION := "3.4.10"
-CNI_PLUGINS_VERSION := "v0.8.6"
-CONTAINERD_VERSION := "1.4.4"
-CRICTL_VERSION := "v1.18.0"
+KUBE_VERSION := "1.21.3"
+ETCD_VERSION := "3.5.0"
+CNI_PLUGINS_VERSION := "v0.9.1"
+CONTAINERD_VERSION := "1.5.5"
+CRICTL_VERSION := "v1.22.0"
 
 
 all:
@@ -91,11 +91,9 @@ init: all
 	vagrant ssh minion01 -c "sudo salt-call state.sls packages"
 	vagrant ssh minion02 -c "sudo salt-call state.sls packages"
 	sleep 20
-	vagrant ssh salt -c "sudo salt salt state.sls caserver.initca"
+	vagrant ssh salt -c "sudo salt salt state.sls caserver"
 	sleep 15
 	vagrant ssh salt -c "sudo salt \* saltutil.sync_all"
-	sleep 15
-	vagrant ssh salt -c "sudo salt salt state.sls caserver"
 	sleep 15
 	vagrant ssh salt -c "sudo salt \* mine.update"
 	sleep 10

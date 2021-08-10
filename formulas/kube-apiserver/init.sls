@@ -1,7 +1,7 @@
 include:
   - caserver.ca-cert
   - cert
-  - kube-common.serviceaccount-key
+  - kube-common.get-serviceaccount-key
   - .install
   - kube-config
 

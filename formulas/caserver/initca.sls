@@ -1,6 +1,7 @@
 {%- import  'caserver/map.jinja' as ca -%}
 include:
   - cert.require
+  - .generate-serviceaccount-key
 
 {% if not salt['file.directory_exists']('/etc/pki/ca.key') and not salt['file.directory_exists']('/etc/pki/ca.crt') %}
 /etc/pki/ca.key:
