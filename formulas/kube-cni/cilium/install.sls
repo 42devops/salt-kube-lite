@@ -1,3 +1,6 @@
+include:
+  - kube-config
+
 {% if 'salt' in salt['grains.get']('roles', []) %}
 {% if salt['pillar.get']('cni:plugin', 'flannel').lower() == "cilium" %}
 

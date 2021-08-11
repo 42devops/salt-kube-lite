@@ -1,6 +1,5 @@
 include:
   - cert.require
-  - kube-common
   - .install
 
 {% from '_macros/certs.jinja' import certs with context %}

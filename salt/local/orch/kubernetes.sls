@@ -106,7 +106,7 @@ generate-sa-key:
     - tgt_type: grain
     - saltenv: local
     - sls:
-      - kube-common.generate-serviceaccount-key
+      - caserver.generate-serviceaccount-key
     - require:
       - ca-setup
 

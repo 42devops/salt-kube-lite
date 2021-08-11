@@ -1,7 +1,7 @@
 include:
   - cert.require
   - caserver.ca-cert
-  - kube-common
+  - kubectl
 
 {% from '_macros/certs.jinja' import certs with context %}
 {{ certs('kubectl',
@@ -17,7 +17,6 @@ include:
     - template: jinja
     - makedirs: True
     - require:
-      - sls: kubectl
       - /etc/pki/kubectl-client-cert.crt
     - defaults:
         user: 'cluster-admin'

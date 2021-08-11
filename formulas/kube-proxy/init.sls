@@ -1,5 +1,4 @@
 include:
-  - kube-common
   - .install
 
 {% from '_macros/certs.jinja' import certs with context %}
@@ -13,7 +12,6 @@ include:
     - source: salt://kube-config/files/kubeconfig.jinja
     - template: jinja
     - require:
-      - sls: kube-common
       - caasp_retriable: {{ pillar['ssl']['kube_proxy_crt'] }}
     - defaults:
         user: 'default-admin'

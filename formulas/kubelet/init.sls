@@ -1,6 +1,5 @@
 include:
   - cert.require
-  - kube-common
   - .install
 
 {% from '_macros/certs.jinja' import certs with context %}
@@ -16,7 +15,6 @@ kubeconfig:
     - template: jinja
     - makedirs: True
     - require:
-      - sls: kube-common
       - caasp_retriable: {{ pillar['ssl']['kubelet_crt'] }}
     - defaults:
         user: 'default-admin'
@@ -36,8 +34,6 @@ kubelet-config:
     - name: /etc/kubernetes/kubelet-config.yaml
     - source: salt://kubelet/files/kubelet-config.yaml.jinja
     - template: jinja
-    - require:
-      - sls: kube-common
 
 kubelet_running:
   service.running:

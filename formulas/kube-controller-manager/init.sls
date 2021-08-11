@@ -1,7 +1,7 @@
 include:
   - caserver.ca-cert
   - cert
-  - kube-common.get-serviceaccount-key
+  - kube-apiserver.get-serviceaccount-key
   - .install
 
 {% from '_macros/certs.jinja' import certs with context %}

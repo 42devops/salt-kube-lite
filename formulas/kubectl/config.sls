@@ -1,6 +1,5 @@
 include:
   - cert.require
-  - kube-common
 
 {% from '_macros/certs.jinja' import certs with context %}
 {{ certs('kubectl',
@@ -15,7 +14,6 @@ include:
     - source: salt://kube-config/files/kubeconfig.jinja
     - template: jinja
     - require:
-      - sls: kube-common
       - /etc/pki/kubectl-client-cert.crt
     - defaults:
         user: 'cluster-admin'

@@ -1,7 +1,7 @@
 include:
   - caserver.ca-cert
   - cert
-  - kube-common.get-serviceaccount-key
+  - .get-serviceaccount-key
   - .install
   - kube-config
 
@@ -18,7 +18,7 @@ kube-apiserver-wait-port-6443:
     - ca_bundle:  {{ pillar['ssl']['ca_file'] }}
     - status:     401
     - opts:
-        http_request_timeout: 10
+        http_request_timeout: 5
     - watch:
       - service: kube-apiserver
 
