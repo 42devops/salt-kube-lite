@@ -1,0 +1,16 @@
+[Unit]
+Description=Kubernetes API Server Local L4 TCP Load Balancer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStartPre=/usr/sbin/nginx -t -c /etc/nginx/kube-apiserver-lb.conf
+ExecStart=/usr/sbin/nginx -c /etc/nginx/kube-apiserver-lb.conf -g "daemon off;"
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

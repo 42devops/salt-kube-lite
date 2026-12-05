@@ -1,10 +1,17 @@
 containerd:
-  version: '1.5.5'
-  hash: 8efc527ffb772a82021800f0151374a3113ed2439922497ff08f2596a70f10f1
+  version: '2.2.10'
+  hashes:
+    amd64: 5adda535e65393c4c24f88771ccc4604906d0b0128d448bf74b5336153753b1b
+    arm64: ab5684fec80deee13cfe338b2d2d4c783f1405c10192666c4ed3464f67c0b64e
   description: Containerd open-source container engine
 critools:
-  version: 'v1.22.0'
-  hash: 45e0556c42616af60ebe93bf4691056338b3ea0001c0201a6a8ff8b1dbc0652a
+  version: 'v1.32.0'
+  hashes:
+    amd64: f050b71d3a73a91a4e0990b90143ed04dcd100cc66f953736fcb6a2730e283c4
+    arm64: f2f4e20658b72d00897f41e4b57093c8080e2d800ee894a5f4351f31d1833e30
 runc:
-  hash: 67f3057a56642c8ac3a13b6ef00667100d9e065e2680e03c75bb8fc7192a983f
-#private_regristry: '172.21.3.76:5000'
+  version: 'v1.4.4'
+  hashes:
+    amd64: 378e4c545dee19f310bf470fae5b4d1362d740f3f10a5eb6f788ca392c4592de
+    arm64: c8a884f3d884664feef2ad227d980f28963798b61c9351a1882b7a675393403f
+#private_registry: '172.21.3.76:5000'

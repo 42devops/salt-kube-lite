@@ -1,25 +1,73 @@
-------------------------------------------------------------------------------
-Welcome to Salt_Kube {{ saltenv |upper }} ENVIRONMENT~~
-{% set netiface = salt.caasp_pillar.get('hw:netiface') %}
-{%- set this_ip = grains['ip4_interfaces'][netiface][0] %}
+{%- set netiface = grains.get('netiface', salt.caasp_pillar.get('hw:netiface', 'eth1')) -%}
+{%- set this_ip = grains['ip4_interfaces'].get(netiface, ['unknown'])[0] -%}
+{%- set roles = salt['grains.get']('roles', []) -%}
+{%- set nodename = salt['grains.get']('nodename', grains.get('id', 'unknown')) -%}
+{%- set k8s_ver = salt.caasp_pillar.get('kubernetes:lookup:version', 'unknown') -%}
+{%- set etcd_ver = salt.caasp_pillar.get('etcd:version', 'v3.5.36') -%}
+{%- set ctr_ver = salt.caasp_pillar.get('containerd:version', '2.2.10') -%}
+{%- set api_vip = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:PUBLIC_ADDRESS', 'unset') -%}
+{%- set api_fqdn = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:external_fqdn', 'server.kubernetes.local') -%}
+{%- set api_port = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:apiserver_port', '6443') -%}
+{%- set lb_mode = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:lb:mode', 'local') -%}
+{%- set lb_port = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:lb:port', 16443) -%}
+{%- set svc_cidr = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:services_cidr', '10.96.0.0/16') -%}
+{%- set dns_ip = salt.caasp_pillar.get('kubernetes:lookup:kubelet:dns:cluster_ip', '10.96.0.10') -%}
+{%- set pod_pool = salt.caasp_pillar.get('kubernetes:lookup:kube-controller-manager:cluster_cidr', '10.200.0.0/16') -%}
+{%- set cni_plugin = salt.caasp_pillar.get('cni:plugin', 'bridge') -%}
+{%- set proxy_mode = salt.caasp_pillar.get('kubernetes:lookup:kube-proxy:mode', 'iptables') -%}
+{%- set pod_cidrs = salt.caasp_pillar.get('cni:pod_cidrs', {}) -%}
+{%- set node_pod_cidr = pod_cidrs.get(nodename, '') -%}
+{%- set salt_master = salt['pillar.get']('salt:minion:master', 'salt') -%}
+{%- set infra_domain = salt['pillar.get']('internal_infra_domain', 'kubernetes.local') -%}
+{%- if grains.get('bootstrap_complete', False) -%}
+  {%- set boot_state = 'READY' -%}
+{%- elif grains.get('bootstrap_in_progress', False) -%}
+  {%- set boot_state = 'IN-PROGRESS' -%}
+{%- else -%}
+  {%- set boot_state = 'PENDING' -%}
+{%- endif -%}
+{%- set masters_mine = salt['mine.get']('roles:kube-master', 'network.ip_addrs', tgt_type='grain') or {} -%}
+{%- set etcd_mine = salt['mine.get']('roles:etcd', 'network.ip_addrs', tgt_type='grain') or {} -%}
+{%- set workers_mine = salt['mine.get']('roles:kube-minion', 'network.ip_addrs', tgt_type='grain') or {} -%}
+==============================================================================
+  SALT-KUBE-LITE  |  ENV: {{ saltenv | upper }}  |  STATUS: {{ boot_state }}
+==============================================================================
+[Node]
+  Hostname   : {{ nodename }} (minion: {{ grains.get('id', nodename) }})
+  Address    : {{ this_ip }} (nic: {{ netiface }})
+{%- if node_pod_cidr %}
+  Pod CIDR   : {{ node_pod_cidr }}
+{%- endif %}
+  Roles      : {{ roles | join(', ') if roles else 'none' }}
+  OS / Arch  : {{ grains['osfullname'] }} {{ grains['osrelease'] }} ({{ grains['oscodename'] | capitalize }}) / {{ grains.get('osarch', 'unknown') }}
+  Kernel     : {{ grains['kernelrelease'] }}
+  Hardware   : {{ grains['num_cpus'] }} vCPU ({{ grains['cpu_model'] }}) | {{ grains['mem_total'] }} MB RAM
+  Salt       : {{ grains['saltversion'] }} (master: {{ salt_master }}, domain: {{ infra_domain }})
 
-ENVIRONMENT:   {{ saltenv |upper }}
-Machine ID:    {{ salt['grains.get']('machine_id', 'ERROR') }}
-HOSTNAME:      {{ salt['grains.get']('nodename', 'ERROR') }}
-IP:            {{ this_ip }}
+[Cluster]
+  Kubernetes : {{ k8s_ver }} | etcd: {{ etcd_ver }} | containerd: {{ ctr_ver }}
+  Networking : CNI={{ cni_plugin }} | kube-proxy={{ proxy_mode }} | LB={{ lb_mode }}{% if lb_mode == 'local' %} (127.0.0.1:{{ lb_port }}){% endif %}
+  API Server : https://{{ api_vip }}:{{ api_port }} ({{ api_fqdn }})
+  CIDRs      : Services={{ svc_cidr }} (DNS {{ dns_ip }}) | Pods={{ pod_pool }}
+  Control({{ masters_mine | length }}) : {% for k, v in masters_mine.items() | sort %}{{ k }}={{ v[0] if v else '?' }}{% if not loop.last %}, {% endif %}{% endfor %}{% if not masters_mine %}pending mine sync{% endif %}
+  etcd({{ etcd_mine | length }})    : {% for k, v in etcd_mine.items() | sort %}{{ k }}={{ v[0] if v else '?' }}{% if not loop.last %}, {% endif %}{% endfor %}{% if not etcd_mine %}pending mine sync{% endif %}
+  Workers({{ workers_mine | length }}) : {% for k, v in workers_mine.items() | sort %}{{ k }}={{ v[0] if v else '?' }}{% if not loop.last %}, {% endif %}{% endfor %}{% if not workers_mine %}pending mine sync{% endif %}
 
-OS:            {{ grains['osfullname'] }} {{ grains['osrelease'] }} "{{ grains['oscodename']|capitalize }}"
-Kernel:        {{ grains['kernelrelease'] }}
-Memory:        {{ grains['mem_total'] }} MB
-CPU:           {{ grains['num_cpus'] }} x {{ grains['cpu_model'] }}
-Salt Version:  {{ grains['saltversion'] }}
-
-
-Container Runtime: {{ salt['pillar.get']('{}:description'.format(salt.caasp_cri.cri_name()), 'containerd') }}
-
-The Salt Roles of this node are:
-{%- for role in salt['grains.get']('roles', []) %}
-  - {{role}}
-{%- endfor %}
-
-------------------------------------------------------------------------------
+[Quick Ops]
+{%- if 'salt' in roles %}
+  Salt       : salt '*' test.ping | salt '*' sklite.health | salt '*' sklite.certs
+  Dry-Run    : salt-run state.orchestrate orch.kubernetes saltenv={{ saltenv }} test=True
+{%- endif %}
+{%- if 'kube-master' in roles %}
+  Kubectl    : kubectl --kubeconfig=/var/lib/kubernetes/admin.kubeconfig get nodes -o wide
+  Monitoring : /etc/kubernetes/monitoring/{prometheus-scrape,k8s-alerts}.yaml
+{%- endif %}
+{%- if 'etcd' in roles %}
+  etcd       : set -a && . /etc/sysconfig/etcdctl && set +a && etcdctl endpoint status -w table
+  Backups    : /var/backups/etcd/  (drill: /usr/local/bin/etcd-restore-verify.sh)
+{%- endif %}
+{%- if 'kube-minion' in roles %}
+  Runtime    : crictl ps | systemctl status kubelet kube-proxy containerd{% if lb_mode == 'local' %} kube-apiserver-lb{% endif %}
+{%- endif %}
+  Node Check : salt-call sklite.health && salt-call sklite.certs
+==============================================================================

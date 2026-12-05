@@ -1,11 +1,12 @@
 unmount-swaps:
   cmd.run:
     - name: /sbin/swapoff -a
-    - unless: swapon -s | wc -l
+    - onlyif: test -n "$(swapon --noheadings)"
 
 remove-swap-from-fstab:
   file.line:
     - name: /etc/fstab
     - content:
-    - match: ' swap '
+    - match: '\sswap\s'
     - mode: delete
+    - onlyif: test -f /etc/fstab

@@ -1,22 +1,19 @@
 salt:
   master:
     log_level: info
-    open_mode: True
+    open_mode: False
     state_output: mixed
     presence_events: True
-    worker_threads: 20
+    worker_threads: 5
     zmq_backlog: 2000
-    timeout: 20
-    auto_accept: True
+    timeout: 300
+    auto_accept: False
     peer:
       .*:
         - x509.sign_remote_certificate
-      stage:
-        - state.apply
-        - state.sls
     peer_run:
       .*:
-        - x509.sign_remote_certificate
+        - match.compound_matches
     file_roots:
       local:
         - /srv/salt/local
@@ -26,11 +23,10 @@ salt:
       local:
         - /srv/pillar/local
     verify_env: True
+    features:
+      x509_v2: True
     reactor:
       - 'salt/presence/change':
-        - /srv/reactor/presence.sls
-        - /srv/reactor/etc-hosts.sls
-      - 'salt/beacon/*/network_settings/*':
         - /srv/reactor/etc-hosts.sls
       - 'salt/minion/*/start':
         - /srv/reactor/etc-hosts.sls

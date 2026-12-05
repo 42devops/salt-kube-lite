@@ -1,217 +1,225 @@
+{%- set env = saltenv | default(pillar.get('saltenv', 'local')) %}
 {%- set default_batch = 5 %}
-
-{# the number of etcd masters that should be in the cluster #}
 {%- set num_etcd_members = 3 %}
+{%- set cni_plugin = salt['pillar.get']('cni:plugin', 'bridge').lower() %}
+{%- set cilium_kpr = salt['pillar.get']('cni:cilium:kube_proxy_replacement', False) %}
+{%- set lb_mode = salt['pillar.get']('kubernetes:lookup:kube-apiserver:lb:mode', 'local') %}
 
-# Ensure all the nodes are marked with a 'bootstrap_in_progress' flag
+# Mark cluster nodes with bootstrap_in_progress
 set-bootstrap-in-progress-flag:
   salt.function:
     - tgt: 'roles:(ca|salt|kube-master|kube-minion|etcd)'
     - tgt_type: grain_pcre
     - name: grains.setval
-    - saltenv: local
+    - saltenv: {{ env }}
     - arg:
       - bootstrap_in_progress
       - true
 
-sync-pillar:
-  salt.runner:
-    - name: saltutil.sync_pillar
-    - saltenv: local
-
-update-pillar:
-  salt.function:
-    - tgt: '*'
-    - name: saltutil.refresh_pillar
-    - saltenv: local
-    - require:
-      - sync-pillar
-
-update-grains:
-  salt.function:
-    - tgt: '*'
-    - name: saltutil.refresh_grains
-    - saltenv: local
-    - require:
-      - sync-pillar
-
-update-mine:
-  salt.function:
-    - tgt: '*'
-    - name: mine.update
-    - saltenv: local
-    - require:
-      - update-pillar
-      - update-grains
-
-update-modules:
+# Sync custom modules/states/grains/utils and refresh pillar & grains in one call
+sync-all-nodes:
   salt.function:
     - tgt: '*'
     - name: saltutil.sync_all
-    - saltenv: local
+    - saltenv: {{ env }}
     - kwarg:
         refresh: True
     - require:
-      - update-mine
+      - salt: set-bootstrap-in-progress-flag
 
-salt-master-setup:
-  salt.state:
-    - tgt: 'roles:salt'
-    - tgt_type: grain
-    - saltenv: local
-    - sls:
-      - salt.master
-
-salt-minion-sls:
-  salt.state:
-    - tgt: '*'
-    - saltenv: local
-    - sls:
-      - salt.minion
-
-update-mine-two:
+# Populate initial Salt mine (node IPs and grains)
+update-mine-initial:
   salt.function:
     - tgt: '*'
     - name: mine.update
-    - saltenv: local
+    - saltenv: {{ env }}
+    - require:
+      - salt: sync-all-nodes
 
+# Base OS packages, sysctl, /etc/hosts, and chrony NTP across all nodes
+base-setup:
+  salt.state:
+    - tgt: '*'
+    - saltenv: {{ env }}
+    - queue: True
+    - sls:
+      - packages
+      - sysctl
+      - etc-hosts
+      - chrony
+    - require:
+      - salt: update-mine-initial
+
+# Bootstrap root CA and service-account keypair on CA node
 ca-setup:
   salt.state:
     - tgt: 'roles:ca'
     - tgt_type: grain
-    - saltenv: local
+    - saltenv: {{ env }}
+    - queue: True
     - sls:
-      - caserver.initca
-
-update-pillar-two:
-  salt.function:
-    - tgt: '*'
-    - name: saltutil.refresh_pillar
-    - saltenv: local
+      - caserver
     - require:
-      - ca-setup
+      - salt: base-setup
 
-update-mine-tree:
+# Publish CA and SA PEMs to Salt mine (only CA node needs to push)
+update-mine-ca:
   salt.function:
-    - tgt: '*'
-    - name: mine.update
-    - saltenv: local
-    - require:
-      - ca-setup
-
-
-generate-sa-key:
-  salt.state:
     - tgt: 'roles:ca'
     - tgt_type: grain
-    - saltenv: local
-    - sls:
-      - caserver.generate-serviceaccount-key
-    - require:
-      - ca-setup
-
-update-pillars:
-  salt.function:
-    - tgt: '*'
-    - name: saltutil.refresh_pillar
-    - saltenv: local
-    - require:
-      - ca-setup
-
-
-update-mine-again:
-  salt.function:
-    - tgt: '*'
     - name: mine.update
-    - saltenv: local
+    - saltenv: {{ env }}
     - require:
-      - generate-sa-key
+      - salt: ca-setup
 
-# setup {{ num_etcd_members }} etcd masters
+# Distribute CA trust anchor and issue node TLS certs
+cert-setup:
+  salt.state:
+    - tgt: 'roles:(etcd|kube-master|kube-minion)'
+    - tgt_type: grain_pcre
+    - saltenv: {{ env }}
+    - queue: True
+    - sls:
+      - caserver.ca-cert
+      - cert
+    - require:
+      - salt: update-mine-ca
+
+# Bootstrap TLS-secured etcd cluster
 etcd-setup:
   salt.state:
     - tgt: 'roles:etcd'
     - tgt_type: grain
-    - saltenv: local
+    - saltenv: {{ env }}
+    - batch: {{ num_etcd_members }}
+    - queue: True
+    - timeout: 300
     - sls:
       - etcd
-    - batch: {{ num_etcd_members }}
     - require:
-      - update-mine-again
+      - salt: cert-setup
 
+# Bootstrap Kubernetes control plane services serially (avoids CA peer-sign and ZeroMQ fileserver contention in HA)
 kube-master-setup:
   salt.state:
     - tgt: 'roles:kube-master'
     - tgt_type: grain
-    - saltenv: local
-    - highstate: True
-    - batch: {{ default_batch }}
+    - saltenv: {{ env }}
+    - batch: 1
+    - queue: True
+    - timeout: 300
+    - sls:
+      - kube-apiserver
+      - kube-controller-manager
+      - kube-scheduler
+      - kube-monitoring
     - require:
-      - ca-setup
-      - generate-sa-key
-      - update-mine-again
+      - salt: etcd-setup
 
+# Bootstrap Kubernetes worker nodes (local L4 HA proxy, containerd, CNI, kubelet, kube-proxy)
 kube-minion-setup:
   salt.state:
     - tgt: 'roles:kube-minion'
     - tgt_type: grain
-    - highstate: True
-    - saltenv: local
+    - saltenv: {{ env }}
     - batch: {{ default_batch }}
+    - queue: True
+    - timeout: 300
+    - sls:
+      - swap.disable
+{% if lb_mode == 'local' %}
+      - kube-apiserver-lb
+{% endif %}
+      - kube-cni
+      - containerd
+      - kubelet
+{% if not (cni_plugin == 'cilium' and cilium_kpr) %}
+      - kube-proxy
+{% endif %}
     - require:
-      - kube-master-setup
+      - salt: kube-master-setup
 
+{% if cni_plugin == 'bridge' %}
+# Install persistent inter-node Pod CIDR static routes
+pod-routes-setup:
+  salt.state:
+    - tgt: 'roles:(kube-master|kube-minion)'
+    - tgt_type: grain_pcre
+    - saltenv: {{ env }}
+    - queue: True
+    - sls:
+      - kube-cni.bridge.routes
+    - require:
+      - salt: kube-minion-setup
+{% endif %}
 
-# we must start CNI before any other pods, as nodes will be NotReady until
-# the CNI DaemonSet is loaded and running...
+# Apply cluster RBAC, CoreDNS, and optional Cilium addons serially across masters (multi-master safe)
 services-setup:
   salt.state:
     - tgt: 'roles:kube-master'
     - tgt_type: grain
-    - saltenv: local
+    - saltenv: {{ env }}
+    - batch: 1
+    - queue: True
+    - timeout: 300
     - sls:
-      - kube-cni
+      - kube-addons
+{% if cni_plugin == 'cilium' %}
+      - kube-cni.cilium.install
+{% endif %}
+    - require:
+      - salt: kube-minion-setup
+{% if cni_plugin == 'bridge' %}
+      - salt: pod-routes-setup
+{% endif %}
 
-# Wait for deployments to have the expected number of pods running.
+# Wait for CoreDNS rollout to complete (read-only wait; avoid batch timeout on cold image pull)
 super-master-wait-for-services:
   salt.state:
     - tgt: 'roles:kube-master'
     - tgt_type: grain
-    - saltenv: local
+    - saltenv: {{ env }}
+    - queue: True
     - sls:
       - kube-addons.coredns.deployment-wait
     - require:
-      - services-setup
+      - salt: services-setup
 
-running-all-state-apply:
-  salt.state:
-    - tgt: '*'
-    - highstate: True
-    - require:
-      - ca-setup
-      - kube-master-setup
-      - kube-minion-setup
-# Set the bootstrap complete in all the nodes where we really succeeded
-# (if `admin-wait-for-services` fails, we will not set the flag)
+# Mark bootstrap complete
 set-bootstrap-complete-flag:
   salt.function:
     - tgt: 'bootstrap_in_progress:true'
     - tgt_type: grain
-    - saltenv: local
+    - saltenv: {{ env }}
     - name: grains.setval
     - arg:
       - bootstrap_complete
       - true
+    - require:
+      - salt: super-master-wait-for-services
 
-# Ensure we remove the bootstrap_in_progress in all the nodes where it was set
-# NOTE: we must remove this flag even if the orchestration fails
+# Clear transient bootstrap_in_progress flag
 clear-bootstrap-in-progress-flag:
   salt.function:
     - tgt: 'bootstrap_in_progress:true'
     - tgt_type: grain
-    - saltenv: local
+    - saltenv: {{ env }}
     - name: grains.delval
     - arg:
       - bootstrap_in_progress
     - kwarg:
         destructive: True
+    - require:
+      - salt: set-bootstrap-complete-flag
+
+# Render final MOTD with READY status and live Salt Mine cluster topology
+refresh-motd:
+  salt.state:
+    - tgt: 'roles:(ca|salt|kube-master|kube-minion|etcd)'
+    - tgt_type: grain_pcre
+    - saltenv: {{ env }}
+    - queue: True
+    - sls:
+      - motd
+    - require:
+      - salt: clear-bootstrap-in-progress-flag

@@ -1,8 +1,7 @@
 mine_functions:
   network.ip_addrs:
-    - interface: eth1
-  network.interfaces:
-    - interface: eth1
+    - cidr: 172.16.10.0/24
+  network.interfaces: []
   network.default_route: []
   grains.item:
     - id
@@ -13,3 +12,4 @@ mine_functions:
     - roles
     - nodename
     - host
+    - netiface

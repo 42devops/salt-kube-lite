@@ -1,4 +1,5 @@
-.vagrant
+.lab/
+.cache/
 dist/
 grains
 .idea
@@ -11,3 +12,6 @@ tags
 .vscode
 *.lock
 TMP
+__pycache__/
+*.pyc
+inventory/cluster.yaml

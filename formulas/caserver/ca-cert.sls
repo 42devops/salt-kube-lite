@@ -6,37 +6,45 @@ include:
     - makedirs: True
     - user: root
     - group: root
-    - mode: 755
+    - mode: '0755'
 
-{% set cacrt_list = salt['mine.get']('roles:ca', 'ca.crt', tgt_type='grain').values() %}
-{% set cacrt_list_split = [] %}
-{% for item in cacrt_list %}
-  {% do cacrt_list_split.append(item) %}
-{% endfor %}
-
+{% set cacrt_dict = salt['mine.get']('roles:ca', 'ca.crt', tgt_type='grain') %}
+{% set cacrt_list = cacrt_dict.values() | list %}
+{% if cacrt_list and '/etc/pki/ca.crt' in cacrt_list[0] %}
 {{ pillar['ssl']['ca_file'] }}:
-  x509.pem_managed:
-    - text: {{ cacrt_list_split[0]['/etc/pki/ca.crt']|replace('\n', '') }}
+  file.managed:
+    - contents: |
+{{ cacrt_list[0]['/etc/pki/ca.crt'] | indent(8, True) }}
     - user: root
     - group: root
-    - mode: 644
+    - mode: '0644'
     - require:
       - file: {{ pillar['ssl']['ca_dir'] }}
+
+/var/lib/kubernetes/ca.crt:
+  file.managed:
+    - contents: |
+{{ cacrt_list[0]['/etc/pki/ca.crt'] | indent(8, True) }}
+    - user: root
+    - group: root
+    - mode: '0644'
+    - makedirs: True
+{% endif %}
 
 {% if 'kube-master' in salt['grains.get']('roles', []) %}
-{% set cakey_list = salt['mine.get']('roles:ca', 'ca.key', tgt_type='grain').values() %}
-{% set cakey_list_split = [] %}
-{% for item in cakey_list %}
-  {% do cakey_list_split.append(item) %}
-{% endfor %}
-
+{% set cakey_dict = salt['mine.get']('roles:ca', 'ca.key', tgt_type='grain') %}
+{% set cakey_list = cakey_dict.values() | list %}
+{% if cakey_list and '/etc/pki/ca.key' in cakey_list[0] %}
 ensure get {{ pillar['ssl']['ca_file_key'] }}:
-  x509.pem_managed:
+  file.managed:
     - name: {{ pillar['ssl']['ca_file_key'] }}
-    - text: {{ cakey_list_split[0]['/etc/pki/ca.key']|replace('\n', '') }}
+    - contents: |
+{{ cakey_list[0]['/etc/pki/ca.key'] | indent(8, True) }}
     - user: root
     - group: root
-    - mode: 644
+    - mode: '0400'
+    - makedirs: True
     - require:
       - file: {{ pillar['ssl']['ca_dir'] }}
+{% endif %}
 {% endif %}

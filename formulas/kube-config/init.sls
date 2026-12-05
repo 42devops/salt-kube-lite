@@ -7,8 +7,9 @@ include:
 {{ certs('kubectl',
          pillar['ssl']['kubectl_crt'],
          pillar['ssl']['kubectl_key'],
-         cn = 'cluster-admin',
-         o = 'system:masters') }}
+         cn = 'admin',
+         o = 'system:masters',
+         signing_policy = 'kube_master') }}
 
 {{ pillar['paths']['kubeconfig'] }}:
 # this kubeconfig file is used by kubectl for administrative functions
@@ -16,10 +17,11 @@ include:
     - source: salt://kube-config/files/kubeconfig.jinja
     - template: jinja
     - makedirs: True
+    - mode: '0600'
     - require:
-      - /etc/pki/kubectl-client-cert.crt
+      - caasp_retriable: {{ pillar['ssl']['kubectl_crt'] }}
     - defaults:
-        user: 'cluster-admin'
+        user: 'admin'
         client_certificate: {{ pillar['ssl']['kubectl_crt'] }}
         client_key: {{ pillar['ssl']['kubectl_key'] }}
 

@@ -1,0 +1,39 @@
+FROM docker.io/library/ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 update \
+    && apt-get install -y --no-install-recommends \
+      systemd systemd-sysv dbus ca-certificates curl gnupg iproute2 iptables \
+      kmod socat conntrack ipset ipvsadm procps less sudo openssl \
+      nginx libnginx-mod-stream openssh-server rsync unzip bzip2 \
+    && rm -rf /var/lib/apt/lists/* \
+    && systemctl mask systemd-resolved.service getty.target console-getty.service \
+       systemd-logind.service systemd-udevd.service systemd-networkd-wait-online.service \
+    && systemctl disable nginx
+
+# Salt 3008 LTS from the Broadcom repository (same source as formulas/salt/pkgrepo.sls)
+RUN mkdir -p /etc/apt/keyrings \
+    && curl -fsSL https://packages.broadcom.com/artifactory/api/security/keypair/SaltProjectKey/public \
+       | gpg --dearmor -o /etc/apt/keyrings/salt-archive-keyring.gpg \
+    && printf 'Types: deb\nURIs: https://packages.broadcom.com/artifactory/saltproject-deb\nSuites: stable\nComponents: main\nSigned-By: /etc/apt/keyrings/salt-archive-keyring.gpg\n' \
+       > /etc/apt/sources.list.d/salt.sources \
+    && printf 'Package: salt-*\nPin: version 3008.*\nPin-Priority: 1001\n' > /etc/apt/preferences.d/salt-pin-1001 \
+    && apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 update \
+    && apt-get install -y salt-minion salt-master \
+    && systemctl disable salt-master salt-minion \
+    && rm -rf /var/lib/apt/lists/*
+
+# Non-root sudo operator + key-only OpenSSH; leave /etc/salt/* and /srv empty so
+# scripts/deploy-baremetal.sh exercises the full bare-metal bootstrap and rsync path.
+RUN mkdir -p /run/sshd /etc/ssh/sshd_config.d \
+    && printf 'PubkeyAuthentication yes\nPasswordAuthentication no\nPermitRootLogin no\nUseDNS no\nPrintMotd yes\n' \
+       > /etc/ssh/sshd_config.d/99-lab.conf \
+    && useradd -m -s /bin/bash ops \
+    && printf 'ops ALL=(ALL) NOPASSWD:ALL\n' > /etc/sudoers.d/ops \
+    && chmod 0440 /etc/sudoers.d/ops \
+    && systemctl enable ssh \
+    && rm -rf /etc/salt/grains /etc/salt/minion_id /etc/salt/pki /srv/*
+
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

@@ -1,16 +1,13 @@
-# Description
+# Salt reactors
 
-Code executed by the [Salt reactor system](https://docs.saltstack.com/en/latest/topics/reactor/).
-Read the official documentation for more details on how it works.
+The [Salt reactor system](https://docs.saltproject.io/en/latest/topics/reactor/) runs the SLS files in this directory when matching events arrive on the Salt Master event bus.
 
-See the [reactor configuration](../config/master.d/reactor.conf) for the list
-of events that trigger actions here.
+See `reactor:` in [pillar/local/salt/master.sls](../pillar/local/salt/master.sls) for the event tags bound to these actions (`etc-hosts.sls`, `sync-modules.sls`, and `update-mine.sls`).
 
 ## Debugging
 
-You can listen for events in the Salt master with:
+Watch live Salt Master events with:
 
-```
+```bash
 salt-run state.event pretty=true
 ```
-

@@ -1,0 +1,12 @@
+{%- set backup_schedule = salt.caasp_pillar.get('etcd:backup_schedule', '*-*-* 02:00:00') -%}
+{%- set backup_delay = salt.caasp_pillar.get('etcd:backup_randomized_delay', '10m') -%}
+[Unit]
+Description=Daily etcd snapshot backup timer
+
+[Timer]
+OnCalendar={{ backup_schedule }}
+RandomizedDelaySec={{ backup_delay }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

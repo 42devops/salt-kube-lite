@@ -100,14 +100,9 @@
 {% macro kubectl_wait_for_deployment(deployment, namespace = 'kube-system', timeout = 600) -%}
 wait-for-{{ deployment }}-deployment:
   caasp_cmd.run:
-    - name: |-
-        desiredReplicas=$(kubectl --request-timeout=1m --kubeconfig={{ pillar['paths']['kubeconfig'] }} get deployment {{ deployment }} --namespace={{ namespace }} --template {{ '{{.spec.replicas}}' }})
-        readyReplicas=$(kubectl --request-timeout=1m --kubeconfig={{ pillar['paths']['kubeconfig'] }} get deployment {{ deployment }} --namespace={{ namespace }} --template {{ '{{.status.readyReplicas}}' }})
-        availableReplicas=$(kubectl --request-timeout=1m --kubeconfig={{ pillar['paths']['kubeconfig'] }} get deployment {{ deployment }} --namespace={{ namespace }} --template {{ '{{.status.availableReplicas}}' }})
-        updatedReplicas=$(kubectl --request-timeout=1m --kubeconfig={{ pillar['paths']['kubeconfig'] }} get deployment {{ deployment }} --namespace={{ namespace }} --template {{ '{{.status.updatedReplicas}}' }})
-        [ "$readyReplicas" == "$desiredReplicas" ] && [ "$availableReplicas" == "$desiredReplicas" ] && [ "$updatedReplicas" == "$desiredReplicas" ]
-    - timeout: {{ timeout }}
+    - name: kubectl --request-timeout=1m --kubeconfig={{ pillar['paths']['kubeconfig'] }} rollout status deployment/{{ deployment }} --namespace={{ namespace }} --timeout={{ timeout }}s
+    - timeout: {{ timeout + 30 }}
     - retry:
-        attempts: {{ timeout }}
-        interval: 1
+        attempts: 3
+        interval: 5
 {%- endmacro %}

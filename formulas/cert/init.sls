@@ -6,7 +6,8 @@ include:
 {{ certs("node:" + grains['nodename'],
          pillar['ssl']['crt_file'],
          pillar['ssl']['key_file'],
-         o = pillar['certificate_information']['subject_properties']['O'])}}
+         o = pillar['certificate_information']['subject_properties']['O'],
+         mode = '0644') }}
 
 #######################################
 # additional system wide certificates #

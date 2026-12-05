@@ -1,16 +1,16 @@
-{%- set this_nodename = grains['nodename'] %}
-{%- set netiface = salt.caasp_pillar.get('hw:netiface') -%}
-{%- set this_ip = grains['ip4_interfaces'][netiface][0] -%}
-{%-  set service_cluster_ip_range = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:services_cidr') -%}
-{%-  set cluster_cidr = salt.caasp_pillar.get('kubernetes:lookup:kube-controller-manager:cluster_cidr') -%}
+{%- set service_cluster_ip_range = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:services_cidr', '10.96.0.0/16') -%}
+{%- set cluster_cidr = salt.caasp_pillar.get('kubernetes:lookup:kube-controller-manager:cluster_cidr', '10.200.0.0/16') -%}
+{%- set bind_address = salt.caasp_pillar.get('kubernetes:lookup:kube-controller-manager:bind_address', '127.0.0.1') -%}
 [Unit]
 Description=Kubernetes Controller Manager
 Documentation=https://github.com/kubernetes/kubernetes
 
 [Service]
 ExecStart=/usr/local/bin/kube-controller-manager \
-  --allocate-node-cidrs \
+  --bind-address={{ bind_address }} \
+  --allocate-node-cidrs=true \
   --cluster-cidr={{ cluster_cidr }} \
+  --cluster-name=kubernetes \
   --cluster-signing-cert-file={{ pillar['ssl']['ca_file'] }} \
   --cluster-signing-key-file={{ pillar['ssl']['ca_file_key'] }} \
   --kubeconfig={{ pillar['paths']['kube_controller_manager_config'] }} \
@@ -21,8 +21,7 @@ ExecStart=/usr/local/bin/kube-controller-manager \
   --use-service-account-credentials=true \
   --terminated-pod-gc-threshold=10 \
   --profiling=false \
-  --feature-gates=RotateKubeletServerCertificate=true \
-  --v=2
+  --v={{ pillar['kube_log_level'] }}
 Restart=on-failure
 RestartSec=5
 

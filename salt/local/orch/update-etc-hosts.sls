@@ -1,40 +1,18 @@
-{%- set updates_all_target = 'P@roles:(salt|etcd|kube-(master|minion)) and ' +
-                             'G@bootstrap_complete:true and ' +
-                             'not G@bootstrap_in_progress:true and ' +
-                             'not G@update_in_progress:true and ' +
-                             'not G@removal_in_progress:true and ' +
-                             'not G@force_removal_in_progress:true' %}
+{%- set env = saltenv | default(pillar.get('saltenv', 'local')) -%}
+{%- set updates_all_target = 'G@roles:salt or G@roles:kube-master or G@roles:kube-minion or G@roles:etcd' %}
 
-{%- if salt.saltutil.runner('mine.get', tgt=updates_all_target, fun='nodename', tgt_type='compound')|length > 0 %}
-update_pillar:
-  salt.function:
-    - tgt: {{ updates_all_target }}
-    - tgt_type: compound
-    - name: saltutil.refresh_pillar
-
-update_grains:
-  salt.function:
-    - tgt: {{ updates_all_target }}
-    - tgt_type: compound
-    - name: saltutil.refresh_grains
-
-update_mine:
-  salt.function:
-    - tgt: {{ updates_all_target }}
-    - tgt_type: compound
-    - name: mine.update
-    - require:
-      - salt: update_pillar
-      - salt: update_grains
-
-etc_hosts_setup:
+# Wait for minions to publish network.ip_addrs to Salt Mine before refreshing hosts and MOTD.
+{%- if salt.saltutil.runner('mine.get', tgt=updates_all_target, fun='network.ip_addrs', tgt_type='compound') | length > 0 %}
+update-etc-hosts-and-motd:
   salt.state:
-    - tgt: {{ updates_all_target }}
+    - tgt: '{{ updates_all_target }}'
     - tgt_type: compound
-    - kwarg:
-        queue: True
+    - saltenv: {{ env }}
+    - queue: True
     - sls:
       - etc-hosts
-    - require:
-      - salt: update_mine
-{% endif %}
+      - motd
+{%- else %}
+no-minions-in-mine:
+  test.nop: []
+{%- endif %}

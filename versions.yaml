@@ -1,0 +1,59 @@
+# Single source of truth for component versions and SHA256 checksums.
+# Verify consistency:   uv run --with pyyaml scripts/bump-versions.py --check
+# Sync after edits:     uv run --with pyyaml scripts/bump-versions.py --sync
+# Bump and fetch sums:  uv run --with pyyaml scripts/bump-versions.py --kubernetes v1.32.4 --fetch
+
+kubernetes:
+  version: v1.32.3
+  binaries:
+    kubectl:
+      amd64: ab209d0c5134b61486a0486585604a616a5bb2fc07df46d304b3c95817b2d79f
+      arm64: 6c2c91e760efbf3fa111a5f0b99ba8975fb1c58bb3974eca88b6134bcf3717e2
+    kube-apiserver:
+      amd64: 33c89dc68ab4a1949970294dd851fe6afec04f65931d01f9b280d16daab1d7d3
+      arm64: 917263f987ce1261547708aa5c8e4e96308ed14f39beac1f1d27c93cbae50e29
+    kube-controller-manager:
+      amd64: c1a61d8848660852968f96ced6dec12bc46e9c4be3bf5b9ecaf1f48635178c82
+      arm64: e2e809a0c59a8f40debae5af3b0fb0995ea05e3de0e2706644fec7a082672ce2
+    kube-proxy:
+      amd64: c9e0149f71971512ab2eb8bf6d3adeb92a6421f28c825603f204f7d5eb4e1910
+      arm64: f1a0cb1716b90cfa797dd648a2ab0b85595c6b9ceae754503c6757a8c21cc363
+    kube-scheduler:
+      amd64: 74bab316b31d0732a7c89408dee6abe2fc7e07e51aa03ef56f44ac4a296122be
+      arm64: d8c083cd8710f67568bb19a7fa9aa8c3f9e7d49b1a9be6d2e30a7911035df24a
+    kubelet:
+      amd64: 024bb7faffa787c7717a2b37398a8c6df35694a8585a73074b052c3f4c4906ce
+      arm64: 5c3c98e6e0fa35d209595037e05022597954b8d764482417a9588e15218f0fe2
+
+etcd:
+  version: v3.5.36
+  hashes:
+    amd64: 2733753e388c044b178290dd35fb1263f919254b882f602425848b8c13b54e6d
+    arm64: f1b93e5089b3f4b3e6d40b8377475e8ee675bbcc971de553daa9a79143441993
+
+containerd:
+  version: "2.2.10"
+  hashes:
+    amd64: 5adda535e65393c4c24f88771ccc4604906d0b0128d448bf74b5336153753b1b
+    arm64: ab5684fec80deee13cfe338b2d2d4c783f1405c10192666c4ed3464f67c0b64e
+
+runc:
+  version: v1.4.4
+  hashes:
+    amd64: 378e4c545dee19f310bf470fae5b4d1362d740f3f10a5eb6f788ca392c4592de
+    arm64: c8a884f3d884664feef2ad227d980f28963798b61c9351a1882b7a675393403f
+
+crictl:
+  version: v1.32.0
+  hashes:
+    amd64: f050b71d3a73a91a4e0990b90143ed04dcd100cc66f953736fcb6a2730e283c4
+    arm64: f2f4e20658b72d00897f41e4b57093c8080e2d800ee894a5f4351f31d1833e30
+
+cni_plugins:
+  version: v1.6.2
+  hashes:
+    amd64: b8e811578fb66023f90d2e238d80cec3bdfca4b44049af74c374d4fae0f9c090
+    arm64: 01e0e22acc7f7004e4588c1fe1871cc86d7ab562cd858e1761c4641d89ebfaa4
+
+coredns:
+  version: v1.11.3

@@ -1,2 +1,0 @@
-include:
-  - etc-hosts

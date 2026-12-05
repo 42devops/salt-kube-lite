@@ -1,39 +1,37 @@
-apiVersion: audit.k8s.io/v1beta1
+apiVersion: audit.k8s.io/v1
 kind: Policy
 rules:
   # Do not log from kube-system accounts
   - level: None
     userGroups:
-    - system:serviceaccounts:kube-system
+      - system:serviceaccounts:kube-system
   - level: None
     users:
-    - system:apiserver
-    - system:kube-scheduler
-    - system:volume-scheduler
-    - system:kube-controller-manager
-    - system:node
-
-  # Do not log from collector
-  - level: None
-    users:
-    - system:serviceaccount:collectorforkubernetes:collectorforkubernetes
+      - system:apiserver
+      - system:kube-scheduler
+      - system:volume-scheduler
+      - system:kube-controller-manager
+      - system:node
 
   # Don't log nodes communications
   - level: None
     userGroups:
-    - system:nodes
+      - system:nodes
 
   # Don't log these read-only URLs.
   - level: None
     nonResourceURLs:
-    - /healthz*
-    - /version
-    - /swagger*
+      - /healthz*
+      - /livez*
+      - /readyz*
+      - /version
+      - /swagger*
 
   # Log configmap and secret changes in all namespaces at the metadata level.
   - level: Metadata
     resources:
-    - resources: ["secrets", "configmaps"]
+      - group: ""
+        resources: ["secrets", "configmaps"]
 
-  # A catch-all rule to log all other requests at the request level.
-  - level: Request
+  # A catch-all rule to log all other requests at the metadata level.
+  - level: Metadata

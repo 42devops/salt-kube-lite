@@ -1,88 +1,61 @@
-{%- set tplroot = tpldir.split('/')[0] %}
-{%- from tplroot ~ "/map.jinja" import salt_settings with context %}
-{%- from tplroot ~ "/libtofs.jinja" import files_switch with context %}
+{%- set salt_cfg = salt['pillar.get']('salt', {}) -%}
+{%- set install_packages = salt_cfg.get('install_packages', False) -%}
+{%- set remove_config = salt_cfg.get('master_remove_config', True) -%}
 
-{% if salt_settings.pin_version and salt_settings.version and grains.os_family|lower == 'debian' %}
+{%- if salt_cfg.get('pin_version', True) and grains['os_family'] == 'Debian' %}
 include:
   - .pin
-{% endif %}
+{%- endif %}
 
-{%- if grains.kernel != 'Windows' %}
-
-    {%- if grains.os == 'MacOS' %}
-salt-master-macos:
-  file.managed:
-    - name: /Library/LaunchDaemons/com.saltstack.salt.master.plist
-    - source: https://raw.githubusercontent.com/saltstack/salt/master/pkg/osx/scripts/com.saltstack.salt.master.plist
-    - source_hash: {{ salt_settings.salt_master_macos_plist_hash }}
-    - retry:
-        attempts: 2
-        until: True
-        interval: 10
-        splay: 10
-    - require_in:
-      - service: salt-master
-    {%- endif %}
-
-salt-master:
-    {% if salt_settings.install_packages %}
+{%- if install_packages %}
+salt-master-pkg:
   pkg.installed:
-    - name: {{ salt_settings.salt_master }}
-       {%- if salt_settings.version is defined %}
-    - version: {{ salt_settings.version }}
-       {%- endif %}
-       {% if salt_settings.master_service_details.state != 'ignore' %}
+    - name: salt-master
     - require_in:
       - service: salt-master
     - watch_in:
       - service: salt-master
-       {% endif %}
-    {% endif %}
-  file.recurse:
-    - name: {{ salt_settings.config_path }}/master.d
-    {%- if salt_settings.master_config_use_TOFS %}
-    - template: ''
-    - source: {{ files_switch(['master.d'],
-                              lookup='salt-master'
-                 )
-              }}
-    {%- else %}
+{%- endif %}
+
+salt-master-config:
+  file.managed:
+    - name: /etc/salt/master.d/master.conf
+    - source: salt://salt/files/master.conf.jinja
     - template: jinja
-    - source: salt://{{ tplroot }}/files/master.d
-    {%- endif %}
-    - clean: {{ salt_settings.clean_config_d_dir }}
-    - exclude_pat: _*
-    {% if salt_settings.master_service_details.state != 'ignore' %}
-  service.{{ salt_settings.master_service_details.state }}:
-    - enable: {{ salt_settings.master_service_details.enabled }}
-    - name: {{ salt_settings.master_service }}
-    - watch:
-           {%- if grains.kernel|lower == 'darwin' %}
-      - file: salt-master-macos
-           {%- else %}
-      - file: salt-master
-           {%- endif %}
-      - file: remove-old-master-conf-file
-    - order: last
-    {% endif %}
-    {% if salt_settings.master_remove_config %}
+    - user: root
+    - group: root
+    - mode: '0640'
+    - makedirs: True
+
+{%- if remove_config %}
 remove-default-master-conf-file:
   file.absent:
-    - name: {{ salt_settings.config_path }}/master
-    - watch_in:
-      - service: salt-master
-    {% endif %}
-
-# clean up old _defaults.conf file if they have it around
-remove-old-master-conf-file:
-  file.absent:
-    - name: {{ salt_settings.config_path }}/master.d/_defaults.conf
-
-{%- else %}
-
-salt-master-install-skip:
-  test.show_notification:
-    - text: |
-        No salt-master state for Windows
-
+    - name: /etc/salt/master
 {%- endif %}
+
+{%- for legacy in ('_defaults.conf', 'f_defaults.conf', 'engine.conf', 'lxc_profiles.conf', 'reactor.conf') %}
+remove-legacy-master-{{ legacy }}:
+  file.absent:
+    - name: /etc/salt/master.d/{{ legacy }}
+{%- endfor %}
+
+salt-master-async-restart:
+  cmd.run:
+    - name: 'systemd-run --no-block --on-active=1s --timer-property=AccuracySec=100ms systemctl restart salt-master'
+    - onchanges:
+{%- if install_packages %}
+      - pkg: salt-master-pkg
+{%- endif %}
+      - file: salt-master-config
+{%- if remove_config %}
+      - file: remove-default-master-conf-file
+{%- endif %}
+{%- for legacy in ('_defaults.conf', 'f_defaults.conf', 'engine.conf', 'lxc_profiles.conf', 'reactor.conf') %}
+      - file: remove-legacy-master-{{ legacy }}
+{%- endfor %}
+
+salt-master:
+  service.running:
+    - name: salt-master
+    - enable: True
+    - order: last

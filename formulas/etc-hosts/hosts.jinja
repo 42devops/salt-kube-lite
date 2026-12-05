@@ -2,9 +2,11 @@
 {%- set this_hostname = salt['grains.get']('localhost', '') %}
 {%- set this_roles    = salt['grains.get']('roles', []) %}
 
-{%- macro nodes_entries_from_mine(expr) -%}
-{% for server, addr in salt['mine.get'](expr, 'network.ip_addrs', tgt_type='compound').items() -%}
-{{ addr[0] }} {{ server }} {{ server }}.{{ pillar['internal_infra_domain'] }}
+{%- macro nodes_entries_from_mine(expr, extra_names='') -%}
+{% for server, addr in salt['mine.get'](expr, 'network.ip_addrs', tgt_type='compound').items() | sort -%}
+{% if addr -%}
+{{ addr[0] }} {{ server }} {{ server }}.{{ pillar['internal_infra_domain'] }}{% if extra_names %} {{ extra_names }}{% endif %}
+{% endif -%}
 {% endfor %}
 {%- endmacro %}
 
@@ -13,6 +15,12 @@
 ### salt nodes ###
 {{ nodes_entries_from_mine('G@roles:salt') }}
 
+### kubernetes API VIP / endpoint ###
+{%- set api_public_addr = salt['pillar.get']('kubernetes:lookup:kube-apiserver:PUBLIC_ADDRESS', '') %}
+{%- set api_external_fqdn = salt['pillar.get']('kubernetes:lookup:kube-apiserver:external_fqdn', 'server.kubernetes.local') %}
+{%- if api_public_addr %}
+{{ api_public_addr }} {{ api_external_fqdn }} api-server.kubernetes.local
+{%- endif %}
 
 ### kubernetes masters ###
 {{ nodes_entries_from_mine('G@roles:kube-master') }}

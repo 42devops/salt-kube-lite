@@ -2,8 +2,8 @@ local:
   'os:Ubuntu':
       - match: grain
       - common.packages_ubuntu
-  'os:(RedHat|CentOS)':
-      - match: grain_pcre
+  'os_family:RedHat':
+      - match: grain
       - common.packages_centos
   '*':
     - common
@@ -28,9 +28,3 @@ local:
   'roles:etcd':
     - match: grain
     - etcd
-  'roles:monitoring':
-    - match: grain
-    - grafana
-  'roles:kube-master':
-    - match: grain
-    - promtail.logtype

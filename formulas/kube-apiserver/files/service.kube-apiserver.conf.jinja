@@ -1,12 +1,17 @@
-{%- set this_nodename = grains['nodename'] %}
-{%- set netiface = salt.caasp_pillar.get('hw:netiface') -%}
+{%- set this_nodename = grains['nodename'] -%}
+{%- set netiface = grains.get('netiface', salt.caasp_pillar.get('hw:netiface', 'eth1')) -%}
 {%- set this_ip = grains['ip4_interfaces'][netiface][0] -%}
-{%-  set service_cluster_ip_range = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:services_cidr') -%}
+{%- set service_cluster_ip_range = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:services_cidr', '10.96.0.0/16') -%}
+{%- set service_account_issuer = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:service_account_issuer', 'https://server.kubernetes.local:6443') -%}
+{%- set admission_plugins = salt['pillar.get']('kubernetes:lookup:admission_control', ['NamespaceLifecycle', 'NodeRestriction', 'LimitRanger', 'ServiceAccount', 'DefaultStorageClass', 'ResourceQuota']) -%}
+{%- set runtime_configs = salt['pillar.get']('kubernetes:lookup:runtime_configs', []) -%}
+{%- set cluster_masters = salt['mine.get']('roles:kube-master', 'network.ip_addrs', tgt_type='grain') -%}
+{%- set master_count = cluster_masters|length if cluster_masters|length > 0 else 1 -%}
 {%- set cluster_etcd = [] -%}
-{%- for server, addr in salt['mine.get']('roles:etcd', 'network.ip_addrs', tgt_type='grain').items() -%}
-{%- if cluster_etcd.append("https://" + addr[0] + ":2379") -%}
+{%- for server, addr in salt['mine.get']('roles:etcd', 'network.ip_addrs', tgt_type='grain').items() | sort -%}
+{%- if addr and cluster_etcd.append("https://" + addr[0] + ":2379") -%}
 {%- endif -%}
-{%- endfor %}
+{%- endfor -%}
 [Unit]
 Description=Kubernetes API Server
 Documentation=https://github.com/kubernetes/kubernetes
@@ -14,46 +19,52 @@ Documentation=https://github.com/kubernetes/kubernetes
 [Service]
 ExecStart=/usr/local/bin/kube-apiserver \
   --advertise-address={{ this_ip }} \
+  --apiserver-count={{ master_count }} \
   --allow-privileged=true \
   --anonymous-auth=false \
-  --profiling=false  \
+  --profiling=false \
   --audit-log-maxage=30 \
-  --audit-log-maxbackup=10 \
+  --audit-log-maxbackup=3 \
   --audit-log-maxsize=100 \
   --audit-log-path=/var/log/audit.log \
   --audit-policy-file=/var/lib/kubernetes/audit-policy-minimal.yaml \
   --authorization-mode=Node,RBAC \
   --bind-address=0.0.0.0 \
   --client-ca-file={{ pillar['ssl']['ca_file'] }} \
-  --enable-admission-plugins=NamespaceLifecycle,NodeRestriction,LimitRanger,ServiceAccount,DefaultStorageClass,ResourceQuota,MutatingAdmissionWebhook,ValidatingAdmissionWebhook \
+  --enable-admission-plugins={{ admission_plugins|join(',') }} \
   --etcd-cafile={{ pillar['ssl']['ca_file'] }} \
-  --etcd-certfile={{ pillar['ssl']['crt_file'] }} \
-  --etcd-keyfile={{ pillar['ssl']['key_file'] }} \
+  --etcd-certfile={{ pillar['ssl']['kube_apiserver_crt'] }} \
+  --etcd-keyfile={{ pillar['ssl']['kube_apiserver_key'] }} \
   --etcd-servers={{ cluster_etcd|join(',') }} \
-  --event-ttl=24h \
+  --event-ttl=1h \
   --encryption-provider-config=/var/lib/kubernetes/encryption-config.yaml \
   --kubelet-certificate-authority={{ pillar['ssl']['ca_file'] }} \
-  --kubelet-client-certificate={{ pillar['ssl']['crt_file'] }} \
-  --kubelet-client-key={{ pillar['ssl']['key_file'] }} \
-  --tls-cipher-suites=TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_RSA_WITH_AES_256_GCM_SHA384,TLS_RSA_WITH_AES_128_GCM_SHA256 \
-  --service-account-issuer==kubernetes/serviceaccount \
+  --kubelet-client-certificate={{ pillar['ssl']['kube_apiserver_crt'] }} \
+  --kubelet-client-key={{ pillar['ssl']['kube_apiserver_key'] }} \
+{%- if runtime_configs %}
+  --runtime-config={{ runtime_configs|join(',') }} \
+{%- endif %}
+  --tls-cipher-suites=TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384 \
+  --service-account-issuer={{ service_account_issuer }} \
   --service-account-key-file={{ pillar['paths']['service_account_crt'] }} \
   --service-account-signing-key-file={{ pillar['paths']['service_account_key'] }} \
-  --api-audiences=api \
   --service-cluster-ip-range={{ service_cluster_ip_range }} \
   --service-node-port-range=30000-32767 \
-  --tls-cert-file={{ pillar['ssl']['crt_file'] }} \
-  --tls-private-key-file={{ pillar['ssl']['key_file'] }} \
+  --tls-cert-file={{ pillar['ssl']['kube_apiserver_crt'] }} \
+  --tls-private-key-file={{ pillar['ssl']['kube_apiserver_key'] }} \
   --requestheader-client-ca-file={{ pillar['ssl']['ca_file'] }} \
   --requestheader-extra-headers-prefix="X-Remote-Extra-" \
   --requestheader-group-headers=X-Remote-Group \
   --requestheader-username-headers=X-Remote-User \
-  --proxy-client-cert-file={{ pillar['ssl']['crt_file'] }} \
-  --proxy-client-key-file={{ pillar['ssl']['key_file'] }} \
+  --proxy-client-cert-file={{ pillar['ssl']['kube_apiserver_crt'] }} \
+  --proxy-client-key-file={{ pillar['ssl']['kube_apiserver_key'] }} \
   --enable-aggregator-routing=true \
-  --v=2
+  --shutdown-delay-duration={{ salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:shutdown_delay_duration', '2s') }} \
+  --v={{ pillar['kube_log_level'] }}
 Restart=on-failure
 RestartSec=5
+TimeoutStopSec=5
 LimitNOFILE=65536
+
 [Install]
 WantedBy=multi-user.target

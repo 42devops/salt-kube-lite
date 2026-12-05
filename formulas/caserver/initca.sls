@@ -1,13 +1,16 @@
-{%- import  'caserver/map.jinja' as ca -%}
+{%- import 'caserver/map.jinja' as ca -%}
 include:
   - cert.require
-  - .generate-serviceaccount-key
 
-{% if not salt['file.directory_exists']('/etc/pki/ca.key') and not salt['file.directory_exists']('/etc/pki/ca.crt') %}
+{% if not salt['file.file_exists']('/etc/pki/ca.key') or not salt['file.file_exists']('/etc/pki/ca.crt') %}
 /etc/pki/ca.key:
   x509.private_key_managed:
-    - bits: 4096
+    - algo: rsa
+    - keysize: 4096
     - backup: True
+    - user: root
+    - group: root
+    - mode: '0400'
     - require:
       - file: /etc/pki
 
@@ -20,13 +23,18 @@ include:
     - L: {{ ca.locality }}
     - O: {{ ca.organization }}
     - OU: {{ ca.organization_unit }}
-    - basicConstraints: "critical CA:true"
-    - keyUsage: "critical cRLSign, keyCertSign"
+    - basicConstraints: "critical, CA:true"
+    - keyUsage: "critical, cRLSign, keyCertSign"
     - subjectKeyIdentifier: hash
-    - authorityKeyIdentifier: keyid,issuer:always
-    - days_valid: 3650
+    # Self-signed root CA: only keyid is valid (issuer:always requires
+    # authority_cert_issuer/serial, which a self-signed cert cannot provide).
+    - authorityKeyIdentifier: keyid:always
+    - days_valid: 3653
     - days_remaining: 0
     - backup: True
+    - user: root
+    - group: root
+    - mode: '0644'
     - require:
       - file: /etc/pki
       - x509: /etc/pki/ca.key
@@ -38,7 +46,7 @@ ensure /etc/pki/ca.key:
     - replace: false
     - user: root
     - group: root
-    - mode: 400
+    - mode: '0400'
 
 ensure /etc/pki/ca.crt:
   file.managed:
@@ -46,5 +54,4 @@ ensure /etc/pki/ca.crt:
     - replace: false
     - user: root
     - group: root
-    - mode: 644
-
+    - mode: '0644'

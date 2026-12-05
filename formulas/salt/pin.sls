@@ -1,22 +1,21 @@
-{%- set tplroot = tpldir.split('/')[0] %}
-{%- from tplroot ~ "/map.jinja" import salt_settings with context %}
+{%- set salt_cfg = salt['pillar.get']('salt', {}) -%}
+{%- set pin_version = salt_cfg.get('pin_version', True) -%}
+{%- set pin_target = salt_cfg.get('version') or (salt_cfg.get('release', '3008') ~ '.*') -%}
 
-{% if salt_settings.pin_version and salt_settings.version and grains.os_family|lower == 'debian' %}
+{%- if pin_version and pin_target and grains['os_family'] == 'Debian' %}
 salt-pin-version:
   file.managed:
-    - name: /etc/apt/preferences.d/salt
+    - name: /etc/apt/preferences.d/salt-pin-1001
+    - mode: '0644'
     - contents: |
-        # This file managed by Salt, do not edit by hand!!
-        Package: salt*
-        Pin: version {{ salt_settings.version }}
-        Pin-Priority: 1000
-    # Order: 2 because we can't put a require_in on "pkg: salt-{master,minion}"
-    # because we don't know if they are used, and 'order: 1' already occupied by salt-pkgrepo
+        # Managed by Salt. Do not edit by hand.
+        Package: salt-*
+        Pin: version {{ pin_target }}
+        Pin-Priority: 1001
     - order: 2
 
-{% elif grains.os_family|lower != 'debian' %}
-salt-pin-version:
-  test.show_notification:
-    - name: Available on Debian family OS-es only
-    - text: Apt pinning available only on Debian based distributives
-{% endif %}
+salt-pin-legacy-absent:
+  file.absent:
+    - name: /etc/apt/preferences.d/salt
+    - order: 2
+{%- endif %}

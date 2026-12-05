@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Static lint, template render, and inventory tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+      - name: Run static lint and template validation
+        run: make lint
+
+  lab-e2e:
+    name: Bare-metal SSH E2E (${{ matrix.lab_os }})
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lab_os: [ubuntu24, rocky9]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+      - name: Load kernel modules for Kubernetes nodes
+        run: sudo modprobe -a overlay br_netfilter
+      - name: Cache verified component binaries
+        uses: actions/cache@v4
+        with:
+          path: scripts/binaries
+          key: binaries-amd64-${{ hashFiles('versions.yaml') }}
+      - name: Run full 3-node bare-metal SSH lab E2E
+        env:
+          ENGINE: docker
+          LAB_OS: ${{ matrix.lab_os }}
+        run: make lab-e2e
+
+  lab-advanced:
+    name: Scale-out/in, encryption key rotation, and 3-master HA failover
+    needs: lint
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+      - name: Load kernel modules for Kubernetes nodes
+        run: sudo modprobe -a overlay br_netfilter
+      - name: Cache verified component binaries
+        uses: actions/cache@v4
+        with:
+          path: scripts/binaries
+          key: binaries-amd64-${{ hashFiles('versions.yaml') }}
+      - name: Verify live 4th-node add-node, remove-node, and encryption key rotation
+        env:
+          ENGINE: docker
+          LAB_OS: ubuntu24
+        run: make lab-scale
+      - name: Verify 3-master HA failover drill
+        env:
+          ENGINE: docker
+          LAB_OS: ubuntu24
+          LAB_TOPO: ha
+        run: make lab-ha-failover

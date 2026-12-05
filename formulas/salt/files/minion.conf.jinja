@@ -1,0 +1,3 @@
+# Managed by Salt (formulas/salt/minion.sls). Do not edit by hand.
+{%- set minion_cfg = salt['pillar.get']('salt:minion', {}) %}
+{{ minion_cfg | yaml(False) }}

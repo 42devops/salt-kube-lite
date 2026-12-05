@@ -1,4 +1,7 @@
- /etc/motd:
+/etc/motd:
   file.managed:
     - source: salt://motd/motd.jinja
     - template: jinja
+    - user: root
+    - group: root
+    - mode: '0644'

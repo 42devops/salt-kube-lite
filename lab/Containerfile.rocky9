@@ -1,0 +1,30 @@
+FROM docker.io/rockylinux/rockylinux:9
+
+RUN dnf install -y --allowerasing \
+      systemd dbus ca-certificates curl iproute iptables kmod socat \
+      conntrack-tools ipset ipvsadm procps-ng less sudo openssl binutils \
+      nginx nginx-mod-stream openssh-server rsync unzip bzip2 git wget \
+    && dnf clean all \
+    && systemctl mask getty.target console-getty.service systemd-logind.service systemd-udevd.service \
+    && systemctl disable nginx
+
+# Salt 3008 LTS from the Broadcom RPM repository
+RUN rpm --import https://packages.broadcom.com/artifactory/api/security/keypair/SaltProjectKey/public \
+    && printf '[salt-repo]\nname=Salt repo for RHEL/Rocky\nbaseurl=https://packages.broadcom.com/artifactory/saltproject-rpm/\nskip_if_unavailable=True\npriority=10\nenabled=1\ngpgcheck=1\ngpgkey=https://packages.broadcom.com/artifactory/api/security/keypair/SaltProjectKey/public\n' \
+       > /etc/yum.repos.d/salt.repo \
+    && dnf install -y salt-minion salt-master \
+    && systemctl disable salt-master salt-minion \
+    && dnf clean all
+
+RUN mkdir -p /run/sshd /etc/ssh/sshd_config.d \
+    && printf 'PubkeyAuthentication yes\nPasswordAuthentication no\nPermitRootLogin no\nUseDNS no\nPrintMotd yes\n' \
+       > /etc/ssh/sshd_config.d/99-lab.conf \
+    && useradd -m -s /bin/bash ops \
+    && printf 'ops ALL=(ALL) NOPASSWD:ALL\n' > /etc/sudoers.d/ops \
+    && chmod 0440 /etc/sudoers.d/ops \
+    && ssh-keygen -A \
+    && systemctl enable sshd \
+    && rm -rf /etc/salt/grains /etc/salt/minion_id /etc/salt/pki /srv/*
+
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

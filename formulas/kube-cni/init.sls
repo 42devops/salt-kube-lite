@@ -1,8 +1,9 @@
+{% set plugin = salt['pillar.get']('cni:plugin', 'bridge').lower() %}
 
-{% set plugin = salt['pillar.get']('cni:plugin', 'cilium').lower() %}
-
-{% if plugin == "cilium" %}
 include:
-  - kube-cni/cni
-  - kube-cni/cilium
+  - kube-cni.cni
+{% if plugin == "bridge" %}
+  - kube-cni.bridge
+{% elif plugin == "cilium" %}
+  - kube-cni.cilium
 {% endif %}

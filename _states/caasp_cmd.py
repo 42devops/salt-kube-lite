@@ -150,14 +150,21 @@ def run(name,
                                     use_vt=use_vt,
                                     **kwargs)
 
+        if ret['result'] is None and __opts__.get('test'):
+            return {'name': name,
+                    'changes': ret.get('changes', {}),
+                    'result': None,
+                    'comment': ret.get('comment', '')}
+
         if ret['result']:
             ret_success = {'name': name,
                            'changes': ret['changes'],
                            'result': True,
                            'comment': "Command executed succesfully after {0} retries. Last output: {1}".format(attempt + 1, ret['comment'])}
 
-            # command run successful
-            if not retry_['until']:
+            # command run successful (Salt's native state retry injects bool until=True;
+            # only run `until` as a verification shell command when it is a non-empty string)
+            if not isinstance(retry_['until'], str) or not retry_['until']:
                 return ret_success
 
             # check if we are really done

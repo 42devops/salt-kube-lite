@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Managed by SaltStack (salt-kube-lite) - local etcd snapshot backup & status check
+set -euo pipefail
+
+BACKUP_DIR="{{ salt.caasp_pillar.get('etcd:backup_dir', '/var/backups/etcd') }}"
+RETENTION_DAYS="{{ salt.caasp_pillar.get('etcd:backup_retention_days', 7) }}"
+S3_URI="{{ salt.caasp_pillar.get('etcd:backup_s3_uri', '') }}"
+TS="$(date -u +%Y%m%dT%H%M%SZ)"
+NODE="$(hostname -s)"
+SNAP_FILE="${BACKUP_DIR}/snapshot-${NODE}-${TS}.db"
+
+umask 077
+mkdir -p "${BACKUP_DIR}"
+chmod 0700 "${BACKUP_DIR}"
+
+/usr/local/bin/etcdctl \
+  --endpoints=https://127.0.0.1:2379 \
+  --cacert="{{ pillar['ssl']['ca_file'] }}" \
+  --cert="{{ pillar['ssl']['crt_file'] }}" \
+  --key="{{ pillar['ssl']['key_file'] }}" \
+  --command-timeout=60s \
+  snapshot save "${SNAP_FILE}.tmp"
+
+chmod 0600 "${SNAP_FILE}.tmp"
+mv -f "${SNAP_FILE}.tmp" "${SNAP_FILE}"
+
+# Verify snapshot integrity immediately
+/usr/local/bin/etcdctl --write-out=table snapshot status "${SNAP_FILE}"
+
+if [ -n "${S3_URI}" ] && command -v aws >/dev/null 2>&1; then
+  aws s3 cp "${SNAP_FILE}" "${S3_URI%/}/$(basename "${SNAP_FILE}")"
+fi
+
+# Prune local snapshots older than RETENTION_DAYS
+find "${BACKUP_DIR}" -maxdepth 1 -type f -name "snapshot-*.db" -mtime "+${RETENTION_DAYS}" -delete
+echo "PASS: etcd snapshot saved and verified at ${SNAP_FILE}"

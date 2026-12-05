@@ -1,0 +1,14 @@
+[Unit]
+Description=Defragment local etcd member backend database
+After=etcd.service
+Requires=etcd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/etcdctl \
+  --endpoints=https://127.0.0.1:2379 \
+  --cacert={{ pillar['ssl']['ca_file'] }} \
+  --cert={{ pillar['ssl']['crt_file'] }} \
+  --key={{ pillar['ssl']['key_file'] }} \
+  --command-timeout=30s \
+  defrag

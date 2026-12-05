@@ -1,18 +1,26 @@
 {%- set this_nodename = grains['nodename'] %}
-{% set netiface = salt.caasp_pillar.get('hw:netiface') %}
+{%- set netiface = grains.get('netiface', salt.caasp_pillar.get('hw:netiface', 'eth1')) %}
 {%- set this_ip = grains['ip4_interfaces'][netiface][0] %}
-{% set etcd_datadir = salt.caasp_pillar.get('etcd:data_dir') %}
-{% set cluster_ep = [] -%}
-{% for server, addr in salt['mine.get']('roles:etcd', 'network.ip_addrs', tgt_type='grain').items() -%}
-{% if cluster_ep.append( server + "=https://" + addr[0] + ":2380") -%}
-{% endif -%}
-{% endfor -%}
+{%- set etcd_datadir = salt.caasp_pillar.get('etcd:data_dir', '/var/lib/etcd') %}
+{%- set etcd_token = salt.caasp_pillar.get('etcd:initial-cluster-token', 'k8s-etcd-cluster') %}
+{%- set etcd_log_level = salt.caasp_pillar.get('etcd:log_level', 'warn') %}
+{%- set compaction_mode = salt.caasp_pillar.get('etcd:auto_compaction_mode', 'periodic') %}
+{%- set compaction_retention = salt.caasp_pillar.get('etcd:auto_compaction_retention', '1') %}
+{%- set quota_bytes = salt.caasp_pillar.get('etcd:quota_backend_bytes', 8589934592) %}
+{%- set snapshot_count = salt.caasp_pillar.get('etcd:snapshot_count', 10000) %}
+{%- set election_timeout = salt.caasp_pillar.get('etcd:election_timeout', 1000) %}
+{%- set heartbeat_interval = salt.caasp_pillar.get('etcd:heartbeat_interval', 100) %}
+{%- set metrics_urls = salt.caasp_pillar.get('etcd:listen_metrics_urls', 'http://127.0.0.1:2381') %}
+{%- set cluster_ep = [] -%}
+{%- for server, addr in salt['mine.get']('roles:etcd', 'network.ip_addrs', tgt_type='grain').items() | sort -%}
+{%- if addr and cluster_ep.append(server + "=https://" + addr[0] + ":2380") -%}
+{%- endif -%}
+{%- endfor -%}
 [Unit]
-Description=Etcd Server
-After=network.target
-After=network-online.target
+Description=etcd
+Documentation=https://github.com/etcd-io/etcd
+After=network.target network-online.target
 Wants=network-online.target
-Documentation=https://github.com/coreos
 
 [Service]
 Type=notify
@@ -29,12 +37,21 @@ ExecStart=/usr/local/bin/etcd \
   --peer-trusted-ca-file={{ pillar['ssl']['ca_file'] }} \
   --peer-client-cert-auth \
   --client-cert-auth \
+  --enable-v2=false \
+  --auto-compaction-mode={{ compaction_mode }} \
+  --auto-compaction-retention={{ compaction_retention }} \
+  --quota-backend-bytes={{ quota_bytes }} \
+  --snapshot-count={{ snapshot_count }} \
+  --election-timeout={{ election_timeout }} \
+  --heartbeat-interval={{ heartbeat_interval }} \
+  --listen-metrics-urls={{ metrics_urls }} \
   --listen-peer-urls=https://{{ this_ip }}:2380 \
   --initial-advertise-peer-urls=https://{{ this_ip }}:2380 \
-  --listen-client-urls=https://{{ this_ip }}:2379 \
-  --advertise-client-urls=https://{{ this_ip }}:2379,https://127.0.0.1:2379 \
-  --initial-cluster-token=k8s-etcd-cluster \
+  --listen-client-urls=https://{{ this_ip }}:2379,https://127.0.0.1:2379 \
+  --advertise-client-urls=https://{{ this_ip }}:2379 \
+  --initial-cluster-token={{ etcd_token }} \
   --initial-cluster={{ cluster_ep|join(',')|lower }} \
+  --log-level={{ etcd_log_level }} \
 {%- if salt['grains.get']('add_etcd_node') %}
   --initial-cluster-state=existing
 {%- else %}

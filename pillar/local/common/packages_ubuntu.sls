@@ -1,21 +1,23 @@
 packages:
   pkgs:
     wanted:
-      - git
       - less
       - curl
       - openssl
       - conntrack
       - socat
       - ipset
-      - wget
-      - apt-transport-https
-      - software-properties-common
+      - kmod
+      - iptables
+      - iproute2
+      - ca-certificates
       - unzip
+      - bzip2
     required:
       pkgs:
-        - wget
-        - git
-        - python3-m2crypto
+        - curl
+        - kmod
+        - socat
+        - conntrack
+        - ipset
         - ipvsadm
-

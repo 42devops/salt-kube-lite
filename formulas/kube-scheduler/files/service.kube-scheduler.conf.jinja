@@ -1,0 +1,19 @@
+{%- set bind_address = salt.caasp_pillar.get('kubernetes:lookup:kube-scheduler:bind_address', '127.0.0.1') -%}
+[Unit]
+Description=Kubernetes Scheduler
+Documentation=https://github.com/kubernetes/kubernetes
+
+[Service]
+ExecStart=/usr/local/bin/kube-scheduler \
+  --bind-address={{ bind_address }} \
+  --config=/etc/kubernetes/config/kube-scheduler.yaml \
+  --tls-cert-file={{ pillar['ssl']['kube_scheduler_crt'] }} \
+  --tls-private-key-file={{ pillar['ssl']['kube_scheduler_key'] }} \
+  --client-ca-file={{ pillar['ssl']['ca_file'] }} \
+  --profiling=false \
+  --v={{ pillar['kube_log_level'] }}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

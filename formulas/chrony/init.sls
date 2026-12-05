@@ -1,0 +1,36 @@
+{%- set chrony_enabled = salt['pillar.get']('chrony:enabled', True) -%}
+{%- set chrony_conf = '/etc/chrony/chrony.conf' if grains['os_family'] == 'Debian' else '/etc/chrony.conf' -%}
+{%- set chrony_service = 'chrony' if grains['os_family'] == 'Debian' else 'chronyd' -%}
+{%- set is_container = grains.get('virtual', '') in ['container', 'lxc', 'docker', 'podman'] or grains.get('virtual_subtype', '') in ['Docker', 'Podman', 'LXC'] or salt['file.file_exists']('/run/.containerenv') or salt['file.file_exists']('/.dockerenv') -%}
+
+{% if chrony_enabled %}
+{% if not is_container %}
+chrony-pkg:
+  pkg.installed:
+    - name: chrony
+    - retry:
+        attempts: 3
+        interval: 5
+{% endif %}
+
+chrony-config:
+  file.managed:
+    - name: {{ chrony_conf }}
+    - source: salt://chrony/files/chrony.conf.jinja
+    - template: jinja
+    - user: root
+    - group: root
+    - mode: '0644'
+    - makedirs: True
+
+{% if not is_container %}
+chrony-service:
+  service.running:
+    - name: {{ chrony_service }}
+    - enable: True
+    - watch:
+      - file: chrony-config
+    - require:
+      - pkg: chrony-pkg
+{% endif %}
+{% endif %}

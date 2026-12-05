@@ -1,0 +1,20 @@
+{%- set netiface = grains.get('netiface', salt.caasp_pillar.get('hw:netiface', 'eth1')) -%}
+{%- set this_ip = grains['ip4_interfaces'][netiface][0] -%}
+{%- set pod_cidrs = salt['pillar.get']('cni:pod_cidrs', {}) -%}
+{%- set default_subnet = '10.200.' + this_ip.split('.')[-1] + '.0/24' -%}
+{%- set pod_subnet = pod_cidrs.get(grains['nodename'], default_subnet) -%}
+{
+  "cniVersion": "1.0.0",
+  "name": "bridge",
+  "type": "bridge",
+  "bridge": "cni0",
+  "isGateway": true,
+  "ipMasq": true,
+  "ipam": {
+    "type": "host-local",
+    "ranges": [
+      [{"subnet": "{{ pod_subnet }}"}]
+    ],
+    "routes": [{"dst": "0.0.0.0/0"}]
+  }
+}

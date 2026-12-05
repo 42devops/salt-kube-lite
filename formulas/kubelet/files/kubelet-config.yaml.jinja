@@ -1,70 +1,93 @@
+{%- set cni_plugin = salt['pillar.get']('cni:plugin', 'bridge').lower() -%}
+{%- set netiface = grains.get('netiface', salt.caasp_pillar.get('hw:netiface', 'eth1')) -%}
+{%- set this_ip = grains['ip4_interfaces'][netiface][0] -%}
+{%- set pod_cidrs = salt['pillar.get']('cni:pod_cidrs', {}) -%}
+{%- set default_subnet = '10.200.' + this_ip.split('.')[-1] + '.0/24' -%}
+{%- set pod_subnet = pod_cidrs.get(grains['nodename'], default_subnet) -%}
 kind: KubeletConfiguration
 apiVersion: kubelet.config.k8s.io/v1beta1
 staticPodPath: "/etc/kubernetes/manifests"
-syncFrequency: 1m0s
-fileCheckFrequency: 20s
-httpCheckFrequency: 20s
-address: 0.0.0.0
+address: "0.0.0.0"
 readOnlyPort: 0
 port: {{ pillar['kubernetes']['lookup']['kubelet']['port'] }}
 tlsCertFile: "{{ pillar['ssl']['kubelet_crt'] }}"
 tlsPrivateKeyFile: "{{ pillar['ssl']['kubelet_key'] }}"
-TLSCipherSuites: TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_RSA_WITH_AES_256_GCM_SHA384,TLS_RSA_WITH_AES_128_GCM_SHA256
-rotateCertificates: true
+tlsCipherSuites:
+  - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+  - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+  - TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305
+  - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+  - TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305
+  - TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
 authentication:
-  x509:
-    clientCAFile: "{{ pillar['ssl']['ca_file'] }}"
+  anonymous:
+    enabled: false
   webhook:
     enabled: true
     cacheTTL: 2m0s
-  anonymous:
-    enabled: false
+  x509:
+    clientCAFile: "{{ pillar['ssl']['ca_file'] }}"
 authorization:
-  mode: AlwaysAllow
+  mode: Webhook
   webhook:
     cacheAuthorizedTTL: 5m0s
     cacheUnauthorizedTTL: 30s
+cgroupDriver: systemd
+containerRuntimeEndpoint: "unix:///var/run/containerd/containerd.sock"
+enableServer: true
+registerNode: true
+failSwapOn: false
+memorySwap:
+  swapBehavior: NoSwap
+{%- if cni_plugin == 'bridge' %}
+podCIDR: "{{ pod_subnet }}"
+{%- endif %}
 healthzPort: 10248
 healthzBindAddress: 127.0.0.1
 clusterDomain: {{ pillar['kubernetes']['lookup']['kubelet']['dns']['domain'] }}
 clusterDNS:
   - {{ pillar['kubernetes']['lookup']['kubelet']['dns']['cluster_ip'] }}
-nodeStatusUpdateFrequency: 10s
-cgroupRoot: "/"
-cgroupsPerQOS: true
-cgroupDriver: cgroupfs
-cpuManagerPolicy: none
-cpuManagerReconcilePeriod: 10s
-runtimeRequestTimeout: 2m0s
-streamingConnectionIdleTimeout: 5m0s
-maxPods: 110
-podPidsLimit: -1
-{% if grains['os'] == "Ubuntu" %}
+maxPods: {{ salt.caasp_pillar.get('kubernetes:lookup:kubelet:max_pods', 110) }}
+{% if grains['os'] == "Ubuntu" and salt['file.file_exists']('/run/systemd/resolve/resolv.conf') %}
 resolvConf: "/run/systemd/resolve/resolv.conf"
 {% else %}
 resolvConf: "/etc/resolv.conf"
 {% endif %}
-cpuCFSQuota: true
-maxOpenFiles: 1000000
-contentType: application/vnd.kubernetes.protobuf
-serializeImagePulls: true
-evictionHard:
-  imagefs.available: 15%
-  memory.available: 100Mi
-  nodefs.available: 10%
-  nodefs.inodesFree: 5%
-featureGates:
-  RotateKubeletServerCertificate: true
-evictionPressureTransitionPeriod: 5m0s
-enableControllerAttachDetach: true
-makeIPTablesUtilChains: true
-iptablesMasqueradeBit: 14
-iptablesDropBit: 15
-failSwapOn: true
+{%- set kube_res = salt['pillar.get']('kubernetes:lookup:kubelet:compute-resources:kube', {}) -%}
+{%- set sys_res = salt['pillar.get']('kubernetes:lookup:kubelet:compute-resources:system', {}) -%}
+{%- set evict_hard = salt['pillar.get']('kubernetes:lookup:kubelet:eviction-hard', {}) -%}
+{%- set pod_pids_limit = salt['pillar.get']('kubernetes:lookup:kubelet:pod_pids_limit', 4096) -%}
+{%- set img_gc_high = salt['pillar.get']('kubernetes:lookup:kubelet:image_gc_high_threshold_percent', 85) -%}
+{%- set img_gc_low = salt['pillar.get']('kubernetes:lookup:kubelet:image_gc_low_threshold_percent', 80) -%}
+runtimeRequestTimeout: "15m"
 containerLogMaxSize: 10Mi
-eventRecordQPS: 0
 containerLogMaxFiles: 5
-systemReservedCgroup: system
-kubeReservedCgroup: podruntime.slice
-enforceNodeAllocatable:
-  - pods
+podPidsLimit: {{ pod_pids_limit }}
+imageGCHighThresholdPercent: {{ img_gc_high }}
+imageGCLowThresholdPercent: {{ img_gc_low }}
+{%- if kube_res is mapping %}
+{%- set kube_res_clean = {} -%}
+{%- for k, v in kube_res.items() %}{% if v %}{% do kube_res_clean.update({k: v}) %}{% endif %}{% endfor -%}
+{%- if kube_res_clean %}
+kubeReserved:
+{%- for k, v in kube_res_clean.items() | sort %}
+  {{ k }}: "{{ v }}"
+{%- endfor %}
+{%- endif %}
+{%- endif %}
+{%- if sys_res is mapping %}
+{%- set sys_res_clean = {} -%}
+{%- for k, v in sys_res.items() %}{% if v %}{% do sys_res_clean.update({k: v}) %}{% endif %}{% endfor -%}
+{%- if sys_res_clean %}
+systemReserved:
+{%- for k, v in sys_res_clean.items() | sort %}
+  {{ k }}: "{{ v }}"
+{%- endfor %}
+{%- endif %}
+{%- endif %}
+{%- if evict_hard is mapping and evict_hard %}
+evictionHard:
+{%- for k, v in evict_hard.items() | sort %}
+  {{ k }}: "{{ v }}"
+{%- endfor %}
+{%- endif %}

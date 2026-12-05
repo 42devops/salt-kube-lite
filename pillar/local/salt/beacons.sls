@@ -1,7 +1,2 @@
-bebeacons:
-  network_settings:
-    - interfaces:
-        eth1:
-          ipaddr:
-          promiscuity:
-            onvalue: 1
+# Optional Salt beacons (enable only if required Python deps like pyroute2 are installed)
+beacons: {}

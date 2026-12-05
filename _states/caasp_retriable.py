@@ -29,6 +29,13 @@ def retry(name, target, retry={}, **kwargs):
             ret = {'result': False, 'changes': False,
                    'comment': 'Exception raised: {0}'.format(e)}
 
+        if ret['result'] is None and __opts__.get('test'):
+            return {
+                'name': "caasp_retriable.{0}.{1}".format(name, target),
+                'changes': ret.get('changes', {}),
+                'result': None,
+                'comment': ret.get('comment', '')}
+
         if ret['result']:
             return {
                 'name': "caasp_retriable.{0}.{1}".format(name, target),

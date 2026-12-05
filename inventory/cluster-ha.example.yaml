@@ -1,0 +1,77 @@
+# Bare-metal 6-node dedicated HA production inventory:
+# 1 dedicated Salt/CA bastion + 3 control-plane/etcd masters + 2+ worker nodes.
+# Works with lb_mode: local (zero external LB) or lb_mode: external (Keepalived/HAProxy/F5 VIP).
+
+env: prod
+arch: amd64
+salt_version: "3008"
+
+ssh:
+  user: root
+  port: 22
+  key: ~/.ssh/id_ed25519
+  become: false
+
+network:
+  mine_subnet_cidr: 10.20.0.0/24
+  api_vip: 10.20.0.100
+  api_fqdn: k8s-api.prod.internal
+  apiserver_port: 6443
+  lb_mode: local
+  lb_port: 16443
+  services_cidr: 10.96.0.0/16
+  cluster_cidr: 10.200.0.0/16
+  cni_plugin: cilium
+  cilium_kpr: true
+  kube_proxy_mode: ipvs
+
+ntp_servers:
+  - ntp1.internal.example.com
+  - ntp2.internal.example.com
+
+etcd:
+  backup_s3_uri: s3://prod-k8s-etcd-backups/cluster
+  backup_retention_days: 30
+
+private_registry: ""
+
+nodes:
+  - name: salt-ca
+    ip: 10.20.0.10
+    ssh_host: 10.20.0.10
+    roles:
+      - salt
+      - ca
+
+  - name: master01
+    ip: 10.20.0.11
+    ssh_host: 10.20.0.11
+    roles:
+      - kube-master
+      - etcd
+
+  - name: master02
+    ip: 10.20.0.12
+    ssh_host: 10.20.0.12
+    roles:
+      - kube-master
+      - etcd
+
+  - name: master03
+    ip: 10.20.0.13
+    ssh_host: 10.20.0.13
+    roles:
+      - kube-master
+      - etcd
+
+  - name: worker01
+    ip: 10.20.0.21
+    ssh_host: 10.20.0.21
+    roles:
+      - kube-minion
+
+  - name: worker02
+    ip: 10.20.0.22
+    ssh_host: 10.20.0.22
+    roles:
+      - kube-minion

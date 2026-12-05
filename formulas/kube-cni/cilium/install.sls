@@ -1,33 +1,56 @@
 include:
   - kube-config
 
-{% if 'salt' in salt['grains.get']('roles', []) %}
-{% if salt['pillar.get']('cni:plugin', 'flannel').lower() == "cilium" %}
+{% if 'kube-master' in salt['grains.get']('roles', []) %}
+{% if salt['pillar.get']('cni:plugin', 'bridge').lower() == 'cilium' %}
+{%- set arch = 'arm64' if grains['osarch'] in ['arm64', 'aarch64'] else 'amd64' -%}
+{%- set cilium_version = salt['pillar.get']('cni:cilium:version', '1.16.5') -%}
+{%- set cilium_cli_version = salt['pillar.get']('cni:cilium:cli_version', 'v0.16.22') -%}
+{%- set kpr = salt['pillar.get']('cni:cilium:kube_proxy_replacement', False) -%}
+{%- set hubble = salt['pillar.get']('cni:cilium:hubble_enabled', False) -%}
+{%- set cluster_cidr = salt.caasp_pillar.get('kubernetes:lookup:kube-controller-manager:cluster_cidr', '10.200.0.0/16') -%}
+{%- set api_host = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:PUBLIC_ADDRESS', '127.0.0.1') -%}
+{%- set api_port = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:apiserver_port', '6443') -%}
 
-{% from '_macros/kubectl.jinja' import kubectl, kubectl_apply_dir_template with context %}
+install-cilium-cli:
+  cmd.run:
+    - shell: /bin/bash
+    - name: >-
+        set -euo pipefail;
+        curl -fsSL "https://github.com/cilium/cilium-cli/releases/download/{{ cilium_cli_version }}/cilium-linux-{{ arch }}.tar.gz"
+        -o /tmp/cilium-linux-{{ arch }}.tar.gz &&
+        tar -xzf /tmp/cilium-linux-{{ arch }}.tar.gz -C /usr/local/bin cilium &&
+        chmod 0755 /usr/local/bin/cilium &&
+        rm -f /tmp/cilium-linux-{{ arch }}.tar.gz
+    - creates: /usr/local/bin/cilium
 
-{{ kubectl("create-etcd-secrets",
-           "create secret generic -n kube-system cilium-etcd-secrets --from-file=etcd-client-ca.crt=" +
-           pillar['ssl']['ca_file'] +
-           " --from-file=etcd-client.key=" +
-           pillar['ssl']['key_file'] +
-           " --from-file=etcd-client.crt=" +
-           pillar['ssl']['crt_file'],
-           unless="kubectl -n kube-system --kubeconfig=/var/lib/kubernetes/kubeconfig get secrets/cilium-etcd-secrets") }}
-
-{{ kubectl_apply_dir_template("salt://kube-cni/cilium/files/cilium-1.9.5/",
-                              "/etc/kubernetes/addons/cilium/") }}
-
-/etc/kubernetes/policy:
-  file.directory:
-    - mode: 0755
-    - makedirs: True
+install-cilium-cni:
+  cmd.run:
+    - shell: /bin/bash
+    - env:
+      - KUBECONFIG: {{ pillar['paths']['kubeconfig'] }}
+    - name: >-
+        cilium install
+        --version {{ cilium_version }}
+        --set ipam.operator.clusterPoolIPv4PodCIDRList={{ cluster_cidr }}
+        --set kubeProxyReplacement={{ 'true' if kpr else 'false' }}
+        {%- if kpr %}
+        --set k8sServiceHost={{ api_host }}
+        --set k8sServicePort={{ api_port }}
+        {%- endif %}
+        {%- if hubble %}
+        --set hubble.enabled=true
+        --set hubble.relay.enabled=true
+        {%- endif %}
+        --wait
+    - unless: kubectl --kubeconfig={{ pillar['paths']['kubeconfig'] }} -n kube-system get daemonset cilium
+    - require:
+      - cmd: install-cilium-cli
+      - file: {{ pillar['paths']['kubeconfig'] }}
 
 {% else %}
-
-dns-dummy:
+cilium-not-enabled:
   cmd.run:
-    - name: echo "Cilium addon not enabled in config"
-
+    - name: 'echo "Cilium CNI not enabled (active_plugin={{ salt["pillar.get"]("cni:plugin", "bridge") }})"'
 {% endif %}
 {% endif %}
