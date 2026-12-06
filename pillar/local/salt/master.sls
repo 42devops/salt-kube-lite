@@ -7,6 +7,14 @@ salt:
     worker_threads: 5
     zmq_backlog: 2000
     timeout: 300
+    gather_job_timeout: 15
+    keep_jobs: 48
+    max_event_size: 10485760
+    minion_data_cache: True
+    file_ignore_glob:
+      - '*.pyc'
+      - '*.swp'
+      - '.git'
     auto_accept: False
     peer:
       .*:
@@ -29,6 +37,5 @@ salt:
       - 'salt/presence/change':
         - /srv/reactor/etc-hosts.sls
       - 'salt/minion/*/start':
-        - /srv/reactor/etc-hosts.sls
         - /srv/reactor/sync-modules.sls
         - /srv/reactor/update-mine.sls

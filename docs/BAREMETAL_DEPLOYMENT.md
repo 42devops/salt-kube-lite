@@ -1,89 +1,91 @@
-# 裸金属服务器从零部署手册
+# Bare-metal deployment guide
 
-本手册说明如何从全新裸金属 Linux 服务器（仅具备 SSH 与 `sudo` 权限）自动部署 Kubernetes `v1.32.3` 集群，并执行验收与 Day-2 运维。
+English | [简体中文](./BAREMETAL_DEPLOYMENT.zh-CN.md)
 
-## 架构与推荐拓扑
+This guide explains how to deploy, verify, and operate a Kubernetes `v1.32.3` cluster on bare-metal Linux servers that have only SSH and `sudo` access.
 
-部署器支持两种常见拓扑，通过同一份清单文件驱动。
+## Topologies
 
-1. 3 节点融合集群（参考 [inventory/cluster.example.yaml](../inventory/cluster.example.yaml)）
-   - `salt` 节点承载 `salt`、`ca`、`kube-master`、`etcd`。
-   - `worker01` 与 `worker02` 承载 `kube-minion`、`etcd`。
-   - 默认启用 `lb_mode: local`，每个 worker 通过本机 `kube-apiserver-lb`（`127.0.0.1:16443`）转发控制面流量，无需额外硬件负载均衡器。
+One inventory file drives either topology.
 
-2. 6 节点生产高可用集群（参考 [inventory/cluster-ha.example.yaml](../inventory/cluster-ha.example.yaml)）
-   - `salt-ca` 独立承载 `salt` 与 `ca` 角色，与业务工作负载物理隔离。
-   - `master01`、`master02`、`master03` 承载 `kube-master` 与 3 节点 `etcd`（建议挂载独立 NVMe/SSD 磁盘到 `/var/lib/etcd`）。
-   - `worker01`、`worker02` 及更多节点承载 `kube-minion`。
-   - 可选 `lb_mode: local`（零外部单点）或 `lb_mode: external`（前端对接 Keepalived+HAProxy、F5 或云四层 LB 的 `api_vip`）。
+1. Three-node converged cluster (see [inventory/cluster.example.yaml](../inventory/cluster.example.yaml))
+   - `salt` runs `salt`, `ca`, `kube-master`, and `etcd`.
+   - `worker01` and `worker02` run `kube-minion` and `etcd`.
+   - `lb_mode: local` runs HAProxy (`kube-apiserver-lb` on `127.0.0.1:16443`) on each worker with active TCP health checks, requiring no external load balancer.
 
-## 前置条件
+2. Six-node high-availability cluster (see [inventory/cluster-ha.example.yaml](../inventory/cluster-ha.example.yaml))
+   - `salt-ca` runs `salt` and `ca`, isolated from Kubernetes workloads.
+   - `master01`, `master02`, and `master03` run `kube-master` and a three-node `etcd` quorum (mount a dedicated SSD or NVMe volume at `/var/lib/etcd`).
+   - `worker01`, `worker02`, and additional nodes run `kube-minion`.
+   - Set `lb_mode` to `local` (per-worker HAProxy) or `external` (front-end `api_vip` backed by Keepalived, HAProxy, F5, or a cloud L4 load balancer).
 
-### 操作机（跳板机 / 运维本机）
+## Prerequisites
 
-- 已安装 `bash`、`ssh`、`rsync`、`curl`、`make`、`python3`（含 `pyyaml` 或 `uv`）。
-- 可通过 SSH 免密登录全部目标服务器，且对应账号为 `root` 或具备无密码 `sudo` 权限。
+### Operator workstation or bastion host
 
-### 目标裸金属服务器
+- Installed tools: `bash`, `ssh`, `rsync`, `curl`, `make`, and `python3` with `pyyaml` (or `uv`).
+- Passwordless SSH key access to every target server as `root` or as a user with passwordless `sudo`.
 
-- 操作系统支持 Ubuntu 24.04 LTS（推荐）、Ubuntu 22.04 LTS 或 Rocky Linux / AlmaLinux / RHEL 9（`amd64` 或 `arm64`）。
-- 单节点最低配置为 2 核 CPU、2 GiB 内存、20 GiB 可用根分区空间。生产环境建议控制面使用 4 核 8 GiB、工作节点使用 8 核 16 GiB 以上配置，并为 etcd 挂载独立低延迟 SSD。
-- 节点间时钟偏差小于 30 秒，且各节点主网卡已配置好同一内网网段（`network.mine_subnet_cidr`）的静态 IPv4 地址。
+### Target bare-metal servers
 
-### 防火墙端口矩阵
+- Supported OS: Ubuntu 24.04 LTS (recommended), Ubuntu 22.04 LTS, or Rocky Linux / AlmaLinux / RHEL 9 (`amd64` or `arm64`).
+- Minimum per node: 2 vCPUs, 2 GiB RAM, and 20 GiB free space on `/`. For production, allocate at least 4 vCPUs and 8 GiB RAM for control-plane nodes, 8 vCPUs and 16 GiB RAM for workers, and a dedicated low-latency SSD for `/var/lib/etcd`.
+- Clock skew between the operator host and every server must stay within 30 seconds. Each server must have a static IPv4 address inside `network.mine_subnet_cidr`.
 
-| 端口 / 协议 | 来源 | 目标 | 用途 |
+### Firewall port matrix
+
+| Port and protocol | Source | Destination | Purpose |
 | --- | --- | --- | --- |
-| `22/TCP` | 操作机 | 全部节点 | SSH 引导、分发与运维 |
-| `4505-4506/TCP` | 全部节点 | `roles:salt` | Salt Master 事件总线与文件服务 |
-| `6443/TCP` | 全部节点、操作机、LB | `roles:kube-master` | `kube-apiserver` HTTPS API |
-| `2379-2380/TCP` | `roles:etcd`、`roles:kube-master` | `roles:etcd` | etcd 客户端与 Raft 节点间通信 |
-| `10250/TCP` | `roles:kube-master` | `roles:kube-minion` | Kubelet API（`exec`/`logs`/探针） |
-| `30000-32767/TCP,UDP` | 外部或内网客户端 | `roles:kube-minion` | Kubernetes NodePort 服务 |
-| `8472/UDP`（仅 Cilium VXLAN） | `roles:kube-minion` | `roles:kube-minion` | Cilium 跨节点隧道封装 |
-| `127.0.0.1:16443/TCP` | 本机 | 本机 worker | `kube-apiserver-lb` 本地四层代理 |
-| `127.0.0.1:2381/TCP` | 本机 | 本机 etcd | etcd Prometheus 指标端点 |
+| `22/TCP` | Operator host | All nodes | SSH bootstrap, sync, and operations |
+| `4505-4506/TCP` | All nodes | `roles:salt` | Salt Master event bus and file server |
+| `6443/TCP` | All nodes, operator host, LB | `roles:kube-master` | `kube-apiserver` HTTPS API |
+| `2379-2380/TCP` | `roles:etcd`, `roles:kube-master` | `roles:etcd` | etcd client API and Raft peer traffic |
+| `10250/TCP` | `roles:kube-master` | `roles:kube-minion` | Kubelet API (`exec`, `logs`, probes) |
+| `30000-32767/TCP,UDP` | External or LAN clients | `roles:kube-minion` | Kubernetes NodePort Services |
+| `8472/UDP` (Cilium VXLAN only) | `roles:kube-minion` | `roles:kube-minion` | Cilium VXLAN overlay traffic |
+| `127.0.0.1:16443/TCP` | Local host | Local worker | HAProxy `kube-apiserver-lb` local L4 proxy |
+| `127.0.0.1:2381/TCP` | Local host | Local etcd | etcd health and Prometheus metrics endpoint |
 
-`kube-controller-manager`（`10257`）与 `kube-scheduler`（`10259`）默认绑定 `127.0.0.1`，不对外暴露。
+`kube-controller-manager` (`10257`) and `kube-scheduler` (`10259`) bind to `127.0.0.1` by default and accept no external traffic.
 
-## 从零一键部署流程
+## Deployment procedure
 
-### 第 1 步：编写集群清单
+### Step 1: create the cluster inventory
 
-从示例模板复制清单文件（`inventory/cluster.yaml` 已加入 `.gitignore`，不会误提交私密内网 IP）：
+Copy an example inventory. `inventory/cluster.yaml` is listed in `.gitignore` so private IPs stay out of Git.
 
 ```bash
 cp inventory/cluster.example.yaml inventory/cluster.yaml
-# 6 节点生产 HA 可改用：
+# Or for a 6-node HA cluster:
 # cp inventory/cluster-ha.example.yaml inventory/cluster.yaml
 ```
 
-按实际机房环境修改 `inventory/cluster.yaml` 中的核心字段：
+Update these fields in `inventory/cluster.yaml`:
 
-- `env`：环境名（如 `prod`），决定生成 `pillar/<env>/` 与 `saltenv=<env>`。
-- `arch`：目标服务器架构（`amd64` 或 `arm64`）。
-- `ssh`：登录用户、端口、私钥路径与是否启用 `sudo`（`become: true`）。
-- `network`：`mine_subnet_cidr`（节点内网网段）、`api_vip`、`api_fqdn`、`lb_mode`（`local` 或 `external`）、`cni_plugin`（`bridge` 或 `cilium`）与 `kube_proxy_mode`（`ipvs` 或 `iptables`）。
-- `nodes`：节点主机名、内网 IP、SSH 地址与角色列表。`netiface` 留空时由预检和引导阶段自动按 IP 反查网卡；`pod_cidr` 留空时由生成器自动从 `cluster_cidr` 切分不重叠的 `/24` 网段。
+- `env`: Environment name (for example `prod`). Controls `pillar/<env>/` and `saltenv=<env>`.
+- `arch`: Target CPU architecture (`amd64` or `arm64`).
+- `ssh`: Login user, port, private key path, and `become: true` when using `sudo`.
+- `network`: `mine_subnet_cidr`, `api_vip`, `api_fqdn`, `lb_mode` (`local` or `external`), `cni_plugin` (`bridge` or `cilium`), and `kube_proxy_mode` (`ipvs` or `iptables`).
+- `nodes`: Hostname, private IP, SSH endpoint, and role list. Leave `netiface` empty to detect the NIC by IP during preflight and bootstrap. Leave `pod_cidr` empty to allocate non-overlapping `/24` subnets automatically from `cluster_cidr`.
 
-### 第 2 步：执行一键全自动部署
+### Step 2: run the deployment
 
 ```bash
 make deploy INVENTORY=inventory/cluster.yaml
 ```
 
-该命令自动依次执行以下 8 个阶段，任何阶段失败会立即中止并返回非零退出码：
+This command runs eight stages and exits immediately on any failure:
 
-1. `preflight`：并行 SSH 检查全部节点的 OS、CPU、内存、磁盘、时钟偏差、目标 IP 对应网卡，以及 `overlay`、`br_netfilter`、`ip_vs` 内核模块。
-2. `render`：校验清单并生成 `pillar/<env>/*`，并行下载并校验全部 GA 组件二进制的 SHA256，运行 `make lint`，最后构建 `./dist`。
-3. `bootstrap`：并行 SSH 设置主机名、禁用 swap、写入 Salt Master 初始 `/etc/hosts`、安装固定版本 Salt `3008` LTS、写入 `/etc/salt/grains` 与 `x509_v2` 配置，并启动 `salt-master`（`open_mode: False`、`auto_accept: False`）与 `salt-minion`。
-4. `sync`：通过 `rsync -az --delete` 将 `./dist/` 增量同步到 Salt Master 的 `/srv/`。
-5. `accept-keys`：等待并打印清单内节点的公钥指纹，逐台执行 `salt-key -y -a`，收敛 `salt.master` 与 `salt.minion`，按 `MainPID` 变更等待重启完成，再确认全部节点 `test.ping` 通过。
-6. `orchestrate`：在 Salt Master 执行 `salt-run state.orchestrate orch.kubernetes saltenv=<env>`。编排依次完成基础包、NTP、CA 与按角色隔离的 365 天 TLS 证书、动态 `aesgcm` Secret 加密密钥、8 GiB 配额 etcd 集群、控制面、本地 L4 代理、工作节点、网络、CoreDNS 以及各节点 `/etc/motd` 更新。
-7. `verify`：在主控制面运行 `scripts/smoke-test.sh`（节点就绪、`aesgcm` 加密落盘、CoreDNS、nginx Deployment、`exec`/`logs`、NodePort HTTP 200），并校验控制面监听、etcd 备份与无损恢复演练等生产不变量。
-8. `fetch-kubeconfig`：在主控制面运行 `kubectl config view --raw --flatten`，导出内嵌证书的便携式 `admin.kubeconfig` 到 `~/.kube/salt-kube-lite-<env>.config`（权限 `0600`），并将 API 地址替换为 `https://<api_vip>:<apiserver_port>`。
+1. `preflight`: Checks OS, CPU, RAM, disk space, clock skew, private NIC, and `overlay`, `br_netfilter`, and `ip_vs` kernel modules across all nodes in parallel over SSH (using `ControlMaster` connection reuse).
+2. `render`: Validates the inventory, renders `pillar/<env>/*`, downloads and verifies SHA256 checksums for all GA binaries, runs `make lint`, and builds `./dist`.
+3. `bootstrap`: Sets hostnames, disables swap, seeds the Salt Master entry in `/etc/hosts`, installs pinned Salt `3008` LTS packages, writes `/etc/salt/grains`, `/etc/salt/master.d/master.conf` (`open_mode: False`, `auto_accept: False`, `timeout: 300`), and `/etc/salt/minion.d/minion.conf`, and starts Salt services in parallel.
+4. `sync`: Pushes `./dist/` to `/srv/` on the Salt Master with `rsync -a --inplace --delete`.
+5. `accept-keys`: Prints key fingerprints for inventory nodes, runs `salt-key -y -a`, converges `salt.master` and `salt.minion` (restarting asynchronously only when configuration changes), syncs custom modules, and updates Salt Mine.
+6. `orchestrate`: Runs `salt-run state.orchestrate orch.kubernetes saltenv=<env>`. Installs base packages, sysctl limits, `chrony`, the root CA, 365-day role-scoped TLS certificates, a 32-byte `aesgcm` Secret encryption key, the 8 GiB quota etcd cluster, hardened control-plane services (serially with `batch: 1`), HAProxy local L4 proxies, worker nodes, CNI networking, CoreDNS with a `PodDisruptionBudget` and anti-affinity, and `/etc/motd`.
+7. `verify`: Runs `scripts/smoke-test.sh` on the primary control plane (node readiness, `aesgcm` Secret encryption in etcd, CoreDNS, `nginx:1.27-alpine` Deployment, `kubectl exec` and `logs`, NodePort HTTP 200) and verifies control-plane bindings, etcd timers, and a non-destructive etcd snapshot restore drill.
+8. `fetch-kubeconfig`: Exports a flattened, portable `admin.kubeconfig` via `kubectl config view --raw --flatten` to `~/.kube/salt-kube-lite-<env>.config` (mode `0600`) and rewrites the server URL to `https://<api_vip>:<apiserver_port>`.
 
-### 第 3 步：验证操作机访问
+### Step 3: verify workstation access
 
 ```bash
 export KUBECONFIG=~/.kube/salt-kube-lite-prod.config
@@ -91,9 +93,9 @@ kubectl get nodes -o wide
 kubectl get pods -A
 ```
 
-## 分阶段执行与变更审批
+## Staged execution and change review
 
-生产环境首次部署或变更前，也可按单阶段可控执行并在编排前先跑 Dry-Run 预览：
+To review changes before applying them in production, run each phase explicitly and inspect the dry-run plan before orchestration:
 
 ```bash
 make preflight INVENTORY=inventory/cluster.yaml
@@ -102,141 +104,148 @@ make render-inventory INVENTORY=inventory/cluster.yaml
 ./scripts/deploy-baremetal.sh -i inventory/cluster.yaml sync
 ./scripts/deploy-baremetal.sh -i inventory/cluster.yaml accept-keys
 
-# 变更前先跑 Dry-Run 审查差异
+# Review state diffs before modifying the cluster
 make deploy-plan INVENTORY=inventory/cluster.yaml
 
-# 确认无误后执行正式编排、验证并拉取 kubeconfig
+# Run orchestration, verification, and kubeconfig export
 ./scripts/deploy-baremetal.sh -i inventory/cluster.yaml orchestrate
 make deploy-verify INVENTORY=inventory/cluster.yaml
 ./scripts/deploy-baremetal.sh -i inventory/cluster.yaml fetch-kubeconfig
 ```
 
-## 离线 / 无外网机房部署
+## Air-gapped and offline deployment
 
-1. 在可联网机器上打包离线制品（自动下载校验全部二进制并构建 `./dist`，生成 `SHA256SUMS`）：
+1. On a host with internet access, build a self-contained bundle with `SHA256SUMS`:
 
 ```bash
 make offline-bundle ARCH=amd64 env=prod
-# 输出：salt-kube-lite-offline-prod-amd64.tar.gz
+# Output: salt-kube-lite-offline-prod-amd64.tar.gz
 ```
 
-2. 将仓库代码与 `salt-kube-lite-offline-prod-amd64.tar.gz` 拷贝至内网跳板机，并在 `inventory/cluster.yaml` 中设置 `private_registry`（指向内网 Harbor / 镜像仓库，预先同步 `registry.k8s.io/coredns/coredns:v1.11.3` 与业务基础镜像）。
-3. 离线机房节点需预先配置内网 APT/RPM 镜像源（包含 Ubuntu/Rocky 基础包与 Salt 3008 包），随后执行：
+2. Copy this repository and `salt-kube-lite-offline-prod-amd64.tar.gz` to your internal bastion host. Set `private_registry` in `inventory/cluster.yaml` to your internal registry containing `coredns:v1.11.3` and workload base images.
+3. Point target servers at internal APT or RPM mirrors carrying Ubuntu or Rocky base packages, `haproxy`, and Salt `3008` LTS packages, then run:
 
 ```bash
 ./scripts/deploy-baremetal.sh -i inventory/cluster.yaml deploy \
   --offline-bundle salt-kube-lite-offline-prod-amd64.tar.gz
 ```
 
-## Day-2 生产运维操作
+## Day-2 operations
 
-全部 Day-2 操作均直接复用同一份 `inventory/cluster.yaml`。
+All Day-2 commands reuse the same `inventory/cluster.yaml` file.
 
-### 集群巡检与证书审计（Salt 原生模块）
+### Health, certificate, and drift audits
 
-部署完成后，各节点 `/etc/motd` 自动展示当前环境、角色、硬件、Kubernetes 版本、集群拓扑与对应角色常用命令。操作机可直接调用 Salt 模块 `sklite` 巡检全集群服务与证书有效期：
+Every node renders `/etc/motd` with its environment, roles, hardware, Kubernetes version, cluster topology, and role-specific commands. Run cluster-wide audits from the operator host via the `sklite` Salt module:
 
 ```bash
-# 检查全集群各节点按角色划分的 systemd 服务、Swap 与 br_netfilter 状态
+# Verify systemd units, swap, br_netfilter, disk usage, and live L4/L7 probes
 make deploy-health INVENTORY=inventory/cluster.yaml
 
-# 审计全集群 /etc/pki/*.crt 证书剩余有效期（默认 90 天告警）
+# Audit /etc/pki/*.crt and the CA anchor (default 90-day warning threshold)
 make deploy-certs INVENTORY=inventory/cluster.yaml
+
+# Compare running binary versions against Pillar targets and detect stuck orchestration flags
+make deploy-drift INVENTORY=inventory/cluster.yaml
 ```
 
-若需在无物理机时先在本机预演完整裸金属部署与 Day-2 流程，可直接启动内置 3 节点 systemd + SSH 本地实验环境（自动识别 Docker 或 Podman，支持 `LAB_OS=ubuntu24` 与 `LAB_OS=rocky9`）：
+### Local rehearsal before touching production
+
+Test changes locally on systemd + SSH containers (Docker or Podman) using the exact same `deploy-baremetal.sh` pipeline:
 
 ```bash
-# 一键全流程自动预演并清理（支持 ubuntu24 与 rocky9）
+# Full 3-node deploy, Day-2 checks, and teardown on Ubuntu 24.04 or Rocky Linux 9
 make lab-e2e
 LAB_OS=rocky9 make lab-e2e
 
-# 验证第 4 节点在线扩缩容 + Secret 加密密钥无损轮换 + 3 控制面 HA 故障切换
+# Online Secret encryption key rotation + live 4th-node scale-out and removal
 make lab-scale
+
+# 4-node 3-master HA cluster + primary apiserver outage and worker HAProxy failover
 make lab-ha-failover
 
-# 或分步交互调试（支持 make lab-ssh 登录查看 MOTD）
+# Interactive lab session
 make lab-up && make lab-deploy
 make lab-ssh
 make lab-down
 ```
 
-如需验证独立内核特性（如 `ip_vs` 内核模块或真实 `chrony` 时钟同步），可用 Lima 或 Multipass 创建 3 台 Ubuntu 24.04 / Rocky 9 虚拟机，将 IP 填入 `inventory/cluster.yaml` 后执行相同的 `make deploy`。
+To test kernel features that require an isolated kernel (such as `ip_vs` or a live `chrony` daemon), boot three Ubuntu 24.04 or Rocky 9 VMs in Lima or Multipass, list their IPs in `inventory/cluster.yaml`, and run `make deploy`.
 
-### Secret 加密密钥在线无损轮换
+### Online Secret encryption key rotation
 
-执行以下命令在集群不停服的情况下生成新 32 字节 `aesgcm` 密钥、双密钥滚动重启 `kube-apiserver`、全量重加密 Secret 并摘除旧密钥（轮换前自动触发 etcd 快照备份）：
+Generate a new 32-byte `aesgcm` key, roll `kube-apiserver` serially with both keys active, re-encrypt all Secrets across all namespaces, and retire the old key with zero downtime (preceded by an etcd quorum gate and snapshot backup):
 
 ```bash
 make deploy-rotate-encryption-key INVENTORY=inventory/cluster.yaml
 ```
 
-### 组件版本与校验和升级
+### Component version and checksum upgrades
 
-全部组件版本与 `amd64`/`arm64` SHA256 统一维护在仓库根目录的 `versions.yaml`。升级版本时运行：
+Update versions and fetch official `amd64` and `arm64` SHA256 checksums into `versions.yaml`, `Makefile`, `scripts/download.sh`, and `pillar/local/*`:
 
 ```bash
 uv run --with pyyaml scripts/bump-versions.py --kubernetes v1.32.4 --fetch
 ```
 
-脚本自动拉取官方校验和并原子同步至 `Makefile`、`scripts/download.sh` 与 `pillar/local/*`，`make lint` 会自动阻止各文件间的版本或哈希漂移。
+`make lint` blocks any version or checksum mismatch across files.
 
-### 集群滚动升级
+### Rolling cluster upgrade
 
-更新 `Makefile`、`scripts/download.sh` 或 Pillar 中的目标版本与 SHA256 后，执行：
+After bumping component versions and checksums, preview and run the rolling upgrade:
 
 ```bash
 make deploy-plan INVENTORY=inventory/cluster.yaml
 make deploy-upgrade INVENTORY=inventory/cluster.yaml
 ```
 
-`deploy-upgrade` 重新渲染并同步 `./dist`，随后执行 `orch.upgrade`。编排先触发升级前 etcd 快照，再逐台升级 etcd 与控制面，逐台对 worker 依次完成 `cordon`、`drain`、组件升级、等待 Ready 与 `uncordon`，最后更新 CoreDNS。
+`orch.upgrade` checks etcd quorum health before modifying any host, takes etcd snapshots, upgrades each etcd member one at a time with a post-upgrade `etcdctl endpoint health` and `endpoint status` gate between peers, rolls control-plane nodes serially (`batch: 1`), cordons, drains, upgrades, waits for `Ready`, and uncordons each worker serially, updates CoreDNS, clears `update_in_progress`, and refreshes `/etc/motd`.
 
-### 扩容新工作节点
+### Scaling out a worker node
 
-在 `inventory/cluster.yaml` 的 `nodes` 中追加新节点（例如 `worker03`），运行：
+Append the new node (for example `worker03`) to `nodes` in `inventory/cluster.yaml` and run:
 
 ```bash
 make deploy-add-node INVENTORY=inventory/cluster.yaml NODE=worker03
 ```
 
-脚本只对 `worker03` 执行预检、Salt 引导、显式验收与 `orch.add-node`，并自动刷新集群 `/etc/hosts` 和静态路由，不影响存量健康节点。
+This runs preflight, Salt bootstrap, explicit key acceptance, and `orch.add-node` only for `worker03`, then refreshes `/etc/hosts`, static Pod CIDR routes, and `/etc/motd` across the cluster.
 
-### 安全下线节点
+### Removing a node safely
 
 ```bash
 make deploy-remove-node INVENTORY=inventory/cluster.yaml NODE=worker02
 ```
 
-编排自动完成 `cordon`/`drain`、停服、从 etcd 移除成员（若含 `etcd` 角色）、`kubectl delete node`、吊销 Salt 公钥以及刷新剩余节点路由。下线完成后从 `inventory/cluster.yaml` 删除对应条目。
+`orch.remove-node` cordons and drains the node, stops Kubernetes and etcd units, removes the etcd member if applicable, runs `kubectl delete node`, deletes the Salt key and minion Mine cache, and refreshes `/etc/hosts`, routes, and `/etc/motd`. Remove the node entry from `inventory/cluster.yaml` afterward.
 
-### 证书自动续签与手动轮换
+### Certificate renewal and forced rotation
 
-业务证书有效期为 365 天，`days_remaining` 默认为 90 天。日常续签或紧急轮换执行：
+Leaf certificates are valid for 365 days and renew automatically during rotation when fewer than 90 days remain. Both modes verify etcd quorum health first.
 
 ```bash
-# 仅续签剩余有效期不足 90 天的证书
+# Renew leaf certificates with <= 90 days remaining
 make deploy-rotate-certs INVENTORY=inventory/cluster.yaml
 
-# 强制立即轮换全部节点与控制面业务证书
+# Force immediate rolling rotation of all leaf certificates
 ./scripts/deploy-baremetal.sh -i inventory/cluster.yaml rotate-certs --force
 ```
 
-### etcd 备份与灾难恢复
+### etcd backup and disaster recovery
 
-每个 `roles:etcd` 节点默认每日 02:00 由 `etcd-backup.timer` 落盘快照至 `/var/backups/etcd/`（权限 `0600`），落盘后立即校验 `snapshot status`，配置 `etcd.backup_s3_uri` 时自动上传对象存储。
+Every `roles:etcd` node runs `etcd-backup.timer` daily at 02:00 UTC, writes snapshots to `/var/backups/etcd/` (mode `0600`), verifies `snapshot status`, and uploads to `etcd.backup_s3_uri` when set (failing loudly if `aws` is missing).
 
-手动触发一次备份并执行无损临时目录恢复演练：
+Run an on-demand backup and non-destructive restore drill:
 
 ```bash
 make deploy-backup INVENTORY=inventory/cluster.yaml
 ```
 
-全集群 etcd 不可用时，按以下步骤从最新快照恢复：
+To recover from complete etcd quorum loss using the latest verified snapshot:
 
-1. 在所有 `roles:etcd` 节点停止 `kube-apiserver` 与 `etcd`：`systemctl stop kube-apiserver etcd`。
-2. 备份旧数据目录：`mv /var/lib/etcd /var/lib/etcd.broken.$(date +%s)`。
-3. 在每个 `roles:etcd` 节点使用同一份 `snapshot.db` 恢复（替换 `<NAME>`、`<IP>` 与 `<INITIAL_CLUSTER>`）：
+1. Stop `kube-apiserver` and `etcd` on every `roles:etcd` node: `systemctl stop kube-apiserver etcd`.
+2. Move the damaged data directory aside: `mv /var/lib/etcd /var/lib/etcd.broken.$(date +%s)`.
+3. Restore the same `snapshot.db` on every `roles:etcd` node (substitute `<NAME>`, `<IP>`, and `<INITIAL_CLUSTER>`):
 
 ```bash
 etcdctl snapshot restore /var/backups/etcd/snapshot.db \
@@ -248,12 +257,12 @@ etcdctl snapshot restore /var/backups/etcd/snapshot.db \
 chown -R etcd:etcd /var/lib/etcd && chmod 0700 /var/lib/etcd
 ```
 
-4. 依次在全部 etcd 节点启动 `systemctl start etcd`，确认 `etcdctl endpoint health --cluster` 全部健康后再启动 `systemctl start kube-apiserver`。
+4. Start `etcd` on all members (`systemctl start etcd`), confirm `etcdctl endpoint health --cluster` reports every member healthy, then start `kube-apiserver` (`systemctl start kube-apiserver`).
 
-## 常见故障排查
+## Troubleshooting
 
-- `preflight` 报 `IP not assigned to any interface`：检查目标节点静态 IP 是否与清单 `nodes[].ip` 一致，或在清单中显式指定 `netiface`。
-- `accept-keys` 超时未收到节点公钥：检查节点到 Salt Master `4505-4506/TCP` 连通性及节点 `/var/log/salt/minion`。
-- `kube_proxy_mode: ipvs` 报模块不可用：检查内核是否加载 `ip_vs` 系列模块，或将清单 `kube_proxy_mode` 改为 `iptables`。
-- worker 无法访问控制面：在 worker 上检查 `systemctl status kube-apiserver-lb` 与 `/etc/nginx/kube-apiserver-lb.conf` 中的 upstream 列表。
-- 编排日志位置：Salt Master 节点 `/root/orch-deploy.log`、`/root/orch-upgrade.log` 与 `/var/log/salt/master`。
+- `preflight` reports `IP not assigned to any interface`: Check that the static IP on the server matches `nodes[].ip`, or set `netiface` explicitly in `inventory/cluster.yaml`.
+- `accept-keys` times out waiting for a minion key: Verify `4505-4506/TCP` connectivity to the Salt Master and inspect `/var/log/salt/minion` on the node.
+- `kube_proxy_mode: ipvs` reports missing modules: Confirm `ip_vs` kernel modules are available, or set `kube_proxy_mode` to `iptables`.
+- A worker cannot reach the control plane: Check `systemctl status kube-apiserver-lb`, `journalctl -u kube-apiserver-lb`, and backend entries in `/etc/haproxy/kube-apiserver-lb.cfg`.
+- Orchestration logs live on the Salt Master at `/root/orch-deploy.log`, `/root/orch-upgrade.log`, `/root/orch-rotate-encryption-key.log`, and `/var/log/salt/master`.

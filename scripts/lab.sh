@@ -109,6 +109,7 @@ Commands:
   plan                    Dry-run preview (orch.kubernetes test=True)
   health                  Run Salt sklite.health across all lab nodes
   certs                   Run Salt sklite.certs across all lab nodes
+  drift                   Run Salt sklite.drift across all lab nodes
   backup                  Run etcd backup and non-destructive restore drill
   rotate-certs            Run forced rolling certificate rotation
   rotate-encryption-key   Run online zero-downtime Secret encryption key rotation
@@ -194,7 +195,13 @@ start_one_node() {
   if [ "${ENGINE_KIND}" = "podman" ]; then
     engine_flags=(--privileged --systemd=always --cgroupns=private --tmpfs /run --tmpfs /tmp)
   else
-    engine_flags=(--privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock --tmpfs /tmp -v /sys/fs/cgroup:/sys/fs/cgroup:rw)
+    local cg_ver
+    cg_ver="$("${ENGINE_BIN}" info --format '{{.CgroupVersion}}' 2>/dev/null || echo 2)"
+    if [ "${cg_ver}" = "1" ]; then
+      engine_flags=(--privileged -e container=docker --tmpfs /run --tmpfs /run/lock --tmpfs /tmp -v /sys/fs/cgroup:/sys/fs/cgroup:ro)
+    else
+      engine_flags=(--privileged --cgroupns=private -e container=docker --tmpfs /run --tmpfs /run/lock --tmpfs /tmp)
+    fi
   fi
 
   "${ENGINE_BIN}" volume create "skl-$n-containerd" >/dev/null
@@ -223,6 +230,11 @@ start_one_node() {
   [ "${LAB_OS}" = "rocky9" ] && ssh_unit="sshd"
   local ok=0
   for _ in $(seq 1 120); do
+    if [ "$("${ENGINE_BIN}" inspect -f '{{.State.Running}}' "$n" 2>/dev/null || echo false)" != "true" ]; then
+      echo "ERROR: Node $n exited prematurely during boot:" >&2
+      "${ENGINE_BIN}" logs "$n" >&2 || true
+      exit 1
+    fi
     if ex "$n" "systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && systemctl is-active --quiet ${ssh_unit}"; then
       ok=1
       break
@@ -446,21 +458,30 @@ cmd_day2() {
   ex "${PRIMARY_NODE}" "salt '*' sklite.health --static --out=json" | py_yaml_exec -c "
 import json, sys
 data = json.load(sys.stdin)
-assert len(data) == ${expected_nodes}, f'Expected ${expected_nodes} nodes, got {len(data)}'
+assert len(data) == ${expected_nodes}, f'Expected ${expected_nodes} nodes, got {len(data)}: {data!r}'
 for node, info in data.items():
-    assert info.get('healthy') is True, f'Node {node} unhealthy: {info}'
+    assert isinstance(info, dict) and info.get('healthy') is True, f'Node {node} unhealthy: {info!r}'
 print('PASS: salt sklite.health reported healthy=True on all ${expected_nodes} nodes')
 "
   ex "${PRIMARY_NODE}" "salt '*' sklite.certs --static --out=json" | py_yaml_exec -c "
 import json, sys
 data = json.load(sys.stdin)
-assert len(data) == ${expected_nodes}, f'Expected ${expected_nodes} nodes, got {len(data)}'
+assert len(data) == ${expected_nodes}, f'Expected ${expected_nodes} nodes, got {len(data)}: {data!r}'
 for node, info in data.items():
-    assert info.get('status') == 'OK' and info.get('count', 0) >= 2, f'Cert audit failed on {node}: {info}'
+    assert isinstance(info, dict) and info.get('status') == 'OK' and info.get('count', 0) >= 2 and info.get('min_days_left', 0) > 90, f'Cert audit failed on {node}: {info!r}'
 print('PASS: salt sklite.certs reported status=OK on all ${expected_nodes} nodes')
+"
+  ex "${PRIMARY_NODE}" "salt '*' sklite.drift --static --out=json" | py_yaml_exec -c "
+import json, sys
+data = json.load(sys.stdin)
+assert len(data) == ${expected_nodes}, f'Expected ${expected_nodes} nodes, got {len(data)}: {data!r}'
+for node, info in data.items():
+    assert isinstance(info, dict) and info.get('drifted') is False, f'Drift detected on {node}: {info!r}'
+print('PASS: salt sklite.drift reported drifted=False on all ${expected_nodes} nodes')
 "
   run_bm health >/dev/null
   run_bm certs >/dev/null
+  run_bm drift >/dev/null
 
   echo "=== [lab-day2] Testing Day-2 etcd backup + forced certificate rotation over SSH ==="
   run_bm backup
@@ -529,8 +550,8 @@ cmd_ha_failover_verify() {
   for m in lab-master01 lab-master02 lab-master03; do
     ex "$m" "grep -q -- '--apiserver-count=3' /etc/systemd/system/kube-apiserver.service"
   done
-  ex lab-worker01 "grep -c '172.16.20.1[123]:6443' /etc/nginx/kube-apiserver-lb.conf | grep -qx 3"
-  echo "PASS: --apiserver-count=3 on all 3 masters and 3 upstreams in worker kube-apiserver-lb.conf"
+  ex lab-worker01 "grep -c '172.16.20.1[123]:6443 check' /etc/haproxy/kube-apiserver-lb.cfg | grep -qx 3"
+  echo "PASS: --apiserver-count=3 on all 3 masters and 3 HAProxy backends in worker kube-apiserver-lb.cfg"
 
   echo "Stopping kube-apiserver on lab-master01 to simulate primary control-plane outage..."
   ex lab-master01 "systemctl stop kube-apiserver"
@@ -609,7 +630,7 @@ case "${CMD}" in
   exec) cmd_exec "$@" ;;
   status) cmd_status ;;
   down) cmd_down ;;
-  plan|health|certs|backup|verify|rotate-encryption-key) run_bm "${CMD}" "$@" ;;
+  plan|health|certs|drift|backup|verify|rotate-encryption-key) run_bm "${CMD}" "$@" ;;
   smoke) run_bm verify "$@" ;;
   rotate-certs) run_bm rotate-certs --force "$@" ;;
   e2e)

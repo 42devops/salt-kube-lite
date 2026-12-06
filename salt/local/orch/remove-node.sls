@@ -33,8 +33,10 @@ remove-node-drain:
     - tgt: {{ primary_master }}
     - name: cmd.shell
     - saltenv: {{ env }}
+    - kwarg:
+        shell: /bin/bash
     - arg:
-      - 'kubectl --kubeconfig={{ kubeconfig }} cordon {{ node }} && kubectl --kubeconfig={{ kubeconfig }} drain {{ node }} --ignore-daemonsets --delete-emptydir-data --force --timeout=300s'
+      - 'set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; kubectl --kubeconfig={{ kubeconfig }} cordon {{ node }} && kubectl --kubeconfig={{ kubeconfig }} drain {{ node }} --ignore-daemonsets --delete-emptydir-data --force --timeout=300s'
     - require:
       - salt: remove-node-mark-flag
 
@@ -53,8 +55,12 @@ remove-node-etcd-member:
     - tgt: {{ primary_master }}
     - name: cmd.shell
     - saltenv: {{ env }}
+    - kwarg:
+        shell: /bin/bash
     - arg:
       - |
+        set -euo pipefail
+        export PATH="/usr/local/bin:${PATH}"
         if [ -f /etc/sysconfig/etcdctl ]; then
           set -a; . /etc/sysconfig/etcdctl; set +a
           mid=$(etcdctl member list | awk -F, '$3 ~ / {{ node }}$/ {print $1}')
@@ -68,8 +74,10 @@ remove-node-kubectl-delete:
     - tgt: {{ primary_master }}
     - name: cmd.shell
     - saltenv: {{ env }}
+    - kwarg:
+        shell: /bin/bash
     - arg:
-      - 'kubectl --kubeconfig={{ kubeconfig }} delete node {{ node }} --ignore-not-found=true'
+      - 'set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; kubectl --kubeconfig={{ kubeconfig }} delete node {{ node }} --ignore-not-found=true'
     - require:
       - salt: remove-node-etcd-member
 

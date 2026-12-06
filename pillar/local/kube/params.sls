@@ -21,14 +21,15 @@ kubernetes:
       encryption_keys: []
       apiserver_port: '6443'
       # API Server HA load-balancer settings:
-      #   mode: 'local'    -> per-worker Nginx L4 TCP stream proxy to all roles:kube-master
+      #   mode: 'local'    -> per-worker HAProxy L4 TCP proxy with active health checks to all roles:kube-master
       #   mode: 'external' -> workers connect directly to PUBLIC_ADDRESS (VIP / cloud LB)
       lb:
         mode: 'local'
         bind_address: '127.0.0.1'
         port: 16443
-        max_fails: 3
-        fail_timeout: '10s'
+        check_interval: '3s'
+        check_fall: 2
+        check_rise: 2
       PUBLIC_ADDRESS: '172.16.10.10'
       external_fqdn: 'server.kubernetes.local'
       service_account_issuer: 'https://server.kubernetes.local:6443'

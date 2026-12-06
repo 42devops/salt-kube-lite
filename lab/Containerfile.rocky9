@@ -3,10 +3,10 @@ FROM docker.io/rockylinux/rockylinux:9
 RUN dnf install -y --allowerasing \
       systemd dbus ca-certificates curl iproute iptables kmod socat \
       conntrack-tools ipset ipvsadm procps-ng less sudo openssl binutils \
-      nginx nginx-mod-stream openssh-server rsync unzip bzip2 git wget \
+      haproxy openssh-server rsync unzip bzip2 git wget \
     && dnf clean all \
     && systemctl mask getty.target console-getty.service systemd-logind.service systemd-udevd.service \
-    && systemctl disable nginx
+    && systemctl disable haproxy
 
 # Salt 3008 LTS from the Broadcom RPM repository
 RUN rpm --import https://packages.broadcom.com/artifactory/api/security/keypair/SaltProjectKey/public \

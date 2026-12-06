@@ -2,6 +2,8 @@
 [Unit]
 Description=Kubernetes Scheduler
 Documentation=https://github.com/kubernetes/kubernetes
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 ExecStart=/usr/local/bin/kube-scheduler \
@@ -11,9 +13,12 @@ ExecStart=/usr/local/bin/kube-scheduler \
   --tls-private-key-file={{ pillar['ssl']['kube_scheduler_key'] }} \
   --client-ca-file={{ pillar['ssl']['ca_file'] }} \
   --profiling=false \
+  --tls-min-version=VersionTLS12 \
   --v={{ pillar['kube_log_level'] }}
-Restart=on-failure
+Restart=always
 RestartSec=5
+LimitNOFILE=65536
+OOMScoreAdjust=-999
 
 [Install]
 WantedBy=multi-user.target

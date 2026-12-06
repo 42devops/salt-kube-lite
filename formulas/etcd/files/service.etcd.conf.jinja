@@ -57,9 +57,13 @@ ExecStart=/usr/local/bin/etcd \
 {%- else %}
   --initial-cluster-state=new
 {%- endif %}
-Restart=on-failure
+Restart=always
 RestartSec=5
-LimitNOFILE=65536
+TimeoutStartSec=0
+LimitNOFILE=1048576
+OOMScoreAdjust=-999
+IOSchedulingClass=best-effort
+IOSchedulingPriority=0
 
 [Install]
 WantedBy=multi-user.target

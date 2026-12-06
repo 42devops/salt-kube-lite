@@ -1,16 +1,18 @@
 [Unit]
-Description=Kubernetes API Server Local L4 TCP Load Balancer
+Description=Kubernetes API Server Local L4 TCP Load Balancer (HAProxy)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-Type=simple
-ExecStartPre=/usr/sbin/nginx -t -c /etc/nginx/kube-apiserver-lb.conf
-ExecStart=/usr/sbin/nginx -c /etc/nginx/kube-apiserver-lb.conf -g "daemon off;"
-ExecReload=/bin/kill -HUP $MAINPID
+Type=notify
+ExecStartPre=/usr/sbin/haproxy -c -f /etc/haproxy/kube-apiserver-lb.cfg
+ExecStart=/usr/sbin/haproxy -Ws -f /etc/haproxy/kube-apiserver-lb.cfg -p /run/kube-apiserver-lb.pid
+ExecReload=/usr/sbin/haproxy -c -f /etc/haproxy/kube-apiserver-lb.cfg
+ExecReload=/bin/kill -USR2 $MAINPID
 Restart=always
 RestartSec=3
 LimitNOFILE=65536
+OOMScoreAdjust=-998
 
 [Install]
 WantedBy=multi-user.target

@@ -1,8 +1,9 @@
 {%- set lb_bind = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:lb:bind_address', '127.0.0.1') -%}
 {%- set lb_port = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:lb:port', 16443) -%}
 {%- set api_port = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:apiserver_port', '6443') -%}
-{%- set max_fails = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:lb:max_fails', 3) -%}
-{%- set fail_timeout = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:lb:fail_timeout', '10s') -%}
+{%- set check_interval = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:lb:check_interval', '3s') -%}
+{%- set check_fall = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:lb:check_fall', salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:lb:max_fails', 2)) -%}
+{%- set check_rise = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:lb:check_rise', 2) -%}
 {%- set public_addr = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:PUBLIC_ADDRESS', '127.0.0.1') -%}
 {%- set masters = [] -%}
 {%- for server, addr in salt['mine.get']('roles:kube-master', 'network.ip_addrs', tgt_type='grain').items() | sort -%}
@@ -13,28 +14,30 @@
 {%- if not masters -%}
   {%- do masters.append(public_addr) -%}
 {%- endif -%}
-{%- set stream_mod = '/usr/lib/nginx/modules/ngx_stream_module.so' if grains['os_family'] == 'Debian' else '/usr/lib64/nginx/modules/ngx_stream_module.so' -%}
-load_module {{ stream_mod }};
-worker_processes auto;
-pid /run/kube-apiserver-lb.pid;
-error_log /var/log/nginx/kube-apiserver-lb-error.log warn;
+global
+    maxconn 4096
+    log stdout format raw local0 warning
 
-events {
-    worker_connections 1024;
-}
+defaults
+    mode tcp
+    option dontlognull
+    option tcpka
+    timeout connect 5s
+    timeout client 10m
+    timeout server 10m
+    timeout check 3s
+    retries 3
 
-stream {
-    upstream kube_apiserver_backends {
-        least_conn;
+frontend kube_apiserver_frontend
+    bind {{ lb_bind }}:{{ lb_port }}
+    mode tcp
+    default_backend kube_apiserver_backends
+
+backend kube_apiserver_backends
+    mode tcp
+    balance leastconn
+    option tcp-check
+    default-server inter {{ check_interval }} fall {{ check_fall }} rise {{ check_rise }} on-marked-down shutdown-sessions
 {%- for ip in masters %}
-        server {{ ip }}:{{ api_port }} max_fails={{ max_fails }} fail_timeout={{ fail_timeout }};
+    server master-{{ loop.index }} {{ ip }}:{{ api_port }} check
 {%- endfor %}
-    }
-
-    server {
-        listen {{ lb_bind }}:{{ lb_port }};
-        proxy_pass kube_apiserver_backends;
-        proxy_timeout 10m;
-        proxy_connect_timeout 5s;
-    }
-}

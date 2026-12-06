@@ -105,8 +105,10 @@ add-node-verify-ready:
     - tgt: {{ primary_master }}
     - name: cmd.shell
     - saltenv: {{ env }}
+    - kwarg:
+        shell: /bin/bash
     - arg:
-      - 'kubectl --kubeconfig={{ kubeconfig }} wait --for=condition=Ready node/{{ node }} --timeout=180s'
+      - 'set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; kubectl --kubeconfig={{ kubeconfig }} wait --for=condition=Ready node/{{ node }} --timeout=180s'
     - require:
       - salt: {{ 'add-node-refresh-pod-routes' if cni_plugin == 'bridge' else 'add-node-refresh-cluster-hosts' }}
 

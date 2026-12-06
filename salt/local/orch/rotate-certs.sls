@@ -12,12 +12,26 @@
 {%- set primary_master = (masters.keys() | list | sort)[0] if masters else 'salt' -%}
 {%- set kubeconfig = '/var/lib/kubernetes/admin.kubeconfig' %}
 
+pre-rotate-etcd-health:
+  salt.function:
+    - tgt: 'roles:etcd'
+    - tgt_type: grain
+    - name: cmd.shell
+    - saltenv: {{ env }}
+    - timeout: 60
+    - kwarg:
+        shell: /bin/bash
+    - arg:
+      - 'set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; set -a && . /etc/sysconfig/etcdctl && set +a && etcdctl endpoint health'
+
 rotate-sync-mine:
   salt.function:
     - tgt: 'roles:ca'
     - tgt_type: grain
     - name: mine.update
     - saltenv: {{ env }}
+    - require:
+      - salt: pre-rotate-etcd-health
 
 {% if force_rotate %}
 force-clear-leaf-certs:
@@ -95,7 +109,9 @@ verify-post-rotation-health:
     - tgt: {{ primary_master }}
     - name: cmd.shell
     - saltenv: {{ env }}
+    - kwarg:
+        shell: /bin/bash
     - arg:
-      - 'kubectl --kubeconfig={{ kubeconfig }} get nodes -o wide && kubectl --kubeconfig={{ kubeconfig }} -n kube-system rollout status deployment/coredns --timeout=120s'
+      - 'set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; kubectl --kubeconfig={{ kubeconfig }} get nodes -o wide && kubectl --kubeconfig={{ kubeconfig }} -n kube-system rollout status deployment/coredns --timeout=120s'
     - require:
       - salt: rotate-worker-certs

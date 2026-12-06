@@ -64,7 +64,13 @@ up() {
   if [ "${ENGINE_KIND}" = "podman" ]; then
     engine_flags=(--privileged --systemd=always --cgroupns=private --tmpfs /run --tmpfs /tmp)
   else
-    engine_flags=(--privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock --tmpfs /tmp -v /sys/fs/cgroup:/sys/fs/cgroup:rw)
+    local cg_ver
+    cg_ver="$("${PODMAN}" info --format '{{.CgroupVersion}}' 2>/dev/null || echo 2)"
+    if [ "${cg_ver}" = "1" ]; then
+      engine_flags=(--privileged -e container=docker --tmpfs /run --tmpfs /run/lock --tmpfs /tmp -v /sys/fs/cgroup:/sys/fs/cgroup:ro)
+    else
+      engine_flags=(--privileged --cgroupns=private -e container=docker --tmpfs /run --tmpfs /run/lock --tmpfs /tmp)
+    fi
   fi
 
   for n in "${NODES[@]}"; do

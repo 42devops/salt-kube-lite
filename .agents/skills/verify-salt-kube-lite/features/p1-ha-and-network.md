@@ -4,7 +4,7 @@ P1 high availability and network verification proves that workers route API traf
 
 ## Sub-features
 
-- `ha-local-lb` runs `kube-apiserver-lb.service` (Nginx `stream` L4 TCP passthrough) on `127.0.0.1:16443` across worker nodes targeting all `roles:kube-master` backends.
+- `ha-local-lb` runs `kube-apiserver-lb.service` (HAProxy L4 TCP passthrough with active TCP health checks) on `127.0.0.1:16443` across worker nodes targeting all `roles:kube-master` backends.
 - `ha-worker-kubeconfigs` configures worker `kubelet` and `kube-proxy` kubeconfigs to target `https://127.0.0.1:16443`.
 - `etcd-quota-compaction` runs etcd with `--quota-backend-bytes=8589934592`, `--auto-compaction-mode=periodic`, `--auto-compaction-retention=1`, `--enable-v2=false`, and loopback metrics on `http://127.0.0.1:2381/metrics`.
 - `etcd-defrag` enables `etcd-defrag.timer` (staggered weekly defrag) and succeeds when `etcd-defrag.service` runs locally against `https://127.0.0.1:2379`.
@@ -28,6 +28,6 @@ Preconditions:
 
 ## Gotchas
 
-- `kube-apiserver-lb.service` requires `libnginx-mod-stream` (Debian/Ubuntu) or `nginx-mod-stream` (RHEL/Rocky) because Ubuntu's `nginx` builds `ngx_stream_module` dynamically.
+- `kube-apiserver-lb.service` runs `/usr/sbin/haproxy -Ws -f /etc/haproxy/kube-apiserver-lb.cfg` (uniform `haproxy` package on both Debian/Ubuntu and RHEL/Rocky) and validates the config with `haproxy -c -f` in `ExecStartPre`.
 - Changing `services_cidr` (from `10.32.0.0/24` to `10.96.0.0/16`) on an existing cluster requires recreating the `kubernetes` and `kube-dns` Services and rotating `kube-apiserver` certs; always test CIDR changes on a fresh cluster.
 - `kube-proxy` `mode: ipvs` requires Linux `ip_vs*` kernel modules, which are absent in the macOS Podman libkrun kernel. IPVS config rendering is covered by `make lint` (`tests/render_test.py`), while live IPVS runtime remains unverified until tested on a Linux VM with `ip_vs` modules loaded.

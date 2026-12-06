@@ -12,6 +12,7 @@ readOnlyPort: 0
 port: {{ pillar['kubernetes']['lookup']['kubelet']['port'] }}
 tlsCertFile: "{{ pillar['ssl']['kubelet_crt'] }}"
 tlsPrivateKeyFile: "{{ pillar['ssl']['kubelet_key'] }}"
+tlsMinVersion: VersionTLS12
 tlsCipherSuites:
   - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
   - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
@@ -60,11 +61,23 @@ resolvConf: "/etc/resolv.conf"
 {%- set img_gc_high = salt['pillar.get']('kubernetes:lookup:kubelet:image_gc_high_threshold_percent', 85) -%}
 {%- set img_gc_low = salt['pillar.get']('kubernetes:lookup:kubelet:image_gc_low_threshold_percent', 80) -%}
 runtimeRequestTimeout: "15m"
+streamingConnectionIdleTimeout: "4h"
+shutdownGracePeriod: {{ salt.caasp_pillar.get('kubernetes:lookup:kubelet:shutdown_grace_period', '30s') }}
+shutdownGracePeriodCriticalPods: {{ salt.caasp_pillar.get('kubernetes:lookup:kubelet:shutdown_grace_period_critical_pods', '10s') }}
+kubeAPIQPS: {{ salt.caasp_pillar.get('kubernetes:lookup:kubelet:kube_api_qps', 50) }}
+kubeAPIBurst: {{ salt.caasp_pillar.get('kubernetes:lookup:kubelet:kube_api_burst', 100) }}
 containerLogMaxSize: 10Mi
 containerLogMaxFiles: 5
 podPidsLimit: {{ pod_pids_limit }}
 imageGCHighThresholdPercent: {{ img_gc_high }}
 imageGCLowThresholdPercent: {{ img_gc_low }}
+evictionSoft:
+  memory.available: "300Mi"
+  nodefs.available: "15%"
+evictionSoftGracePeriod:
+  memory.available: "1m30s"
+  nodefs.available: "2m"
+evictionMaxPodGracePeriod: 60
 {%- if kube_res is mapping %}
 {%- set kube_res_clean = {} -%}
 {%- for k, v in kube_res.items() %}{% if v %}{% do kube_res_clean.update({k: v}) %}{% endif %}{% endfor -%}

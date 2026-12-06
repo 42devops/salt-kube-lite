@@ -21,7 +21,7 @@ CONTAINERD_VERSION ?= 2.2.10
 RUNC_VERSION ?= v1.4.4
 CRICTL_VERSION ?= v1.32.0
 
-.PHONY: all localinstall lint test package clean download preflight render-inventory deploy deploy-plan deploy-verify deploy-upgrade deploy-rotate-certs deploy-rotate-encryption-key deploy-backup deploy-health deploy-certs deploy-add-node deploy-remove-node offline-bundle bump-versions lab-up lab-deploy lab-day2 lab-scale lab-e2e lab-ssh lab-status lab-plan lab-health lab-certs lab-backup lab-rotate-certs lab-rotate-encryption-key lab-verify lab-down e2e e2e-up e2e-orch e2e-smoke e2e-down
+.PHONY: all localinstall lint test package clean download preflight render-inventory deploy deploy-plan deploy-verify deploy-upgrade deploy-rotate-certs deploy-rotate-encryption-key deploy-backup deploy-health deploy-certs deploy-drift deploy-add-node deploy-remove-node offline-bundle bump-versions lab-up lab-deploy lab-day2 lab-scale lab-e2e lab-ssh lab-status lab-plan lab-health lab-certs lab-drift lab-backup lab-rotate-certs lab-rotate-encryption-key lab-verify lab-down e2e e2e-up e2e-orch e2e-smoke e2e-down
 
 all:
 	@mkdir -p dist/salt/$(env) dist/pillar/$(env)
@@ -153,6 +153,9 @@ deploy-health:
 deploy-certs:
 	@./scripts/deploy-baremetal.sh -i $(INVENTORY) certs
 
+deploy-drift:
+	@./scripts/deploy-baremetal.sh -i $(INVENTORY) drift
+
 deploy-add-node:
 	@./scripts/deploy-baremetal.sh -i $(INVENTORY) add-node --node $(NODE)
 
@@ -198,6 +201,9 @@ lab-health:
 
 lab-certs:
 	@./scripts/lab.sh certs
+
+lab-drift:
+	@./scripts/lab.sh drift
 
 lab-backup:
 	@./scripts/lab.sh backup

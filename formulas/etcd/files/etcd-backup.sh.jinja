@@ -27,7 +27,11 @@ mv -f "${SNAP_FILE}.tmp" "${SNAP_FILE}"
 # Verify snapshot integrity immediately
 /usr/local/bin/etcdctl --write-out=table snapshot status "${SNAP_FILE}"
 
-if [ -n "${S3_URI}" ] && command -v aws >/dev/null 2>&1; then
+if [ -n "${S3_URI}" ]; then
+  if ! command -v aws >/dev/null 2>&1; then
+    echo "ERROR: etcd:backup_s3_uri is set (${S3_URI}) but 'aws' CLI is not installed; refusing silent off-node backup skip." >&2
+    exit 1
+  fi
   aws s3 cp "${SNAP_FILE}" "${S3_URI%/}/$(basename "${SNAP_FILE}")"
 fi
 

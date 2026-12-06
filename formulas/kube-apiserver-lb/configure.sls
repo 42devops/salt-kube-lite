@@ -1,4 +1,4 @@
-/etc/nginx/kube-apiserver-lb.conf:
+/etc/haproxy/kube-apiserver-lb.cfg:
   file.managed:
     - source: salt://kube-apiserver-lb/files/kube-apiserver-lb.conf.jinja
     - template: jinja
@@ -17,7 +17,7 @@
     - group: root
     - mode: '0644'
     - require:
-      - file: /etc/nginx/kube-apiserver-lb.conf
+      - file: /etc/haproxy/kube-apiserver-lb.cfg
 
 kube_apiserver_lb_systemd_reload:
   cmd.run:
@@ -30,7 +30,7 @@ kube_apiserver_lb_running:
     - name: kube-apiserver-lb
     - enable: True
     - watch:
-      - file: /etc/nginx/kube-apiserver-lb.conf
+      - file: /etc/haproxy/kube-apiserver-lb.cfg
       - file: /etc/systemd/system/kube-apiserver-lb.service
     - require:
       - pkg: kube-apiserver-lb-pkgs

@@ -6,11 +6,11 @@ RUN apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 update \
     && apt-get install -y --no-install-recommends \
       systemd systemd-sysv dbus ca-certificates curl gnupg iproute2 iptables \
       kmod socat conntrack ipset ipvsadm procps less sudo openssl \
-      nginx libnginx-mod-stream openssh-server rsync unzip bzip2 \
+      haproxy openssh-server rsync unzip bzip2 \
     && rm -rf /var/lib/apt/lists/* \
     && systemctl mask systemd-resolved.service getty.target console-getty.service \
        systemd-logind.service systemd-udevd.service systemd-networkd-wait-online.service \
-    && systemctl disable nginx
+    && systemctl disable haproxy
 
 # Salt 3008 LTS from the Broadcom repository (same source as formulas/salt/pkgrepo.sls)
 RUN mkdir -p /etc/apt/keyrings \

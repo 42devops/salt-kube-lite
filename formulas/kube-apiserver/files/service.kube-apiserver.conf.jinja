@@ -15,6 +15,8 @@
 [Unit]
 Description=Kubernetes API Server
 Documentation=https://github.com/kubernetes/kubernetes
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 ExecStart=/usr/local/bin/kube-apiserver \
@@ -44,7 +46,10 @@ ExecStart=/usr/local/bin/kube-apiserver \
 {%- if runtime_configs %}
   --runtime-config={{ runtime_configs|join(',') }} \
 {%- endif %}
+  --tls-min-version=VersionTLS12 \
   --tls-cipher-suites=TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384 \
+  --max-requests-inflight={{ salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:max_requests_inflight', 400) }} \
+  --max-mutating-requests-inflight={{ salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:max_mutating_requests_inflight', 200) }} \
   --service-account-issuer={{ service_account_issuer }} \
   --service-account-key-file={{ pillar['paths']['service_account_crt'] }} \
   --service-account-signing-key-file={{ pillar['paths']['service_account_key'] }} \
@@ -61,10 +66,11 @@ ExecStart=/usr/local/bin/kube-apiserver \
   --enable-aggregator-routing=true \
   --shutdown-delay-duration={{ salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:shutdown_delay_duration', '2s') }} \
   --v={{ pillar['kube_log_level'] }}
-Restart=on-failure
+Restart=always
 RestartSec=5
-TimeoutStopSec=5
-LimitNOFILE=65536
+TimeoutStopSec={{ salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:timeout_stop_sec', 10) }}
+LimitNOFILE=1048576
+OOMScoreAdjust=-999
 
 [Install]
 WantedBy=multi-user.target

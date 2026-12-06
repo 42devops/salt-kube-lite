@@ -15,6 +15,18 @@
 {%- set primary_master = (masters.keys() | list | sort)[0] if masters else 'salt' -%}
 {%- set kubeconfig = '/var/lib/kubernetes/admin.kubeconfig' %}
 
+pre-rotate-enc-etcd-health:
+  salt.function:
+    - tgt: 'roles:etcd'
+    - tgt_type: grain
+    - name: cmd.shell
+    - saltenv: {{ env }}
+    - timeout: 60
+    - kwarg:
+        shell: /bin/bash
+    - arg:
+      - 'set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; set -a && . /etc/sysconfig/etcdctl && set +a && etcdctl endpoint health'
+
 rotate-enc-backup-etcd:
   salt.function:
     - tgt: 'roles:etcd'
@@ -25,6 +37,8 @@ rotate-enc-backup-etcd:
     - timeout: 120
     - arg:
       - 'systemctl start etcd-backup.service'
+    - require:
+      - salt: pre-rotate-enc-etcd-health
 
 rotate-enc-prepend-new-key:
   salt.function:

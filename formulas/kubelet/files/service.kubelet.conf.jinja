@@ -1,7 +1,8 @@
 [Unit]
 Description=Kubernetes Kubelet
 Documentation=https://github.com/kubernetes/kubernetes
-After=containerd.service
+After=network-online.target containerd.service
+Wants=network-online.target
 Requires=containerd.service
 
 [Service]
@@ -9,8 +10,12 @@ ExecStart=/usr/local/bin/kubelet \
   --config=/var/lib/kubelet/kubelet-config.yaml \
   --kubeconfig={{ pillar['paths']['kubelet_config'] }} \
   --v={{ pillar['kube_log_level'] }}
-Restart=on-failure
+Restart=always
 RestartSec=5
+LimitNOFILE=1048576
+LimitNPROC=infinity
+TasksMax=infinity
+OOMScoreAdjust=-999
 
 [Install]
 WantedBy=multi-user.target

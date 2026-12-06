@@ -55,6 +55,8 @@ kube_apiserver_running:
       - file: configure_encryption_file
       - file: configure_audit_policy_file
       - caasp_retriable: {{ pillar['ssl']['kube_apiserver_crt'] }}
+      - file: {{ pillar['paths']['service_account_key'] }}
+      - file: {{ pillar['paths']['service_account_crt'] }}
     - require:
       - file: kube_apiserver-package-download
       - file: configure-kube_apiserver-service

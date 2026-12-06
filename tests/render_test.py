@@ -607,35 +607,53 @@ def main() -> int:
                     assert "api/all=true" not in rendered, "runtime-config api/all=true must not be enabled"
                     assert "--apiserver-count=" in rendered, "missing --apiserver-count"
                     assert "--service-cluster-ip-range=10.96.0.0/16" in rendered, "expected 10.96.0.0/16 services_cidr"
+                    assert "--tls-min-version=VersionTLS12" in rendered, "missing --tls-min-version=VersionTLS12"
+                    assert "OOMScoreAdjust=-999" in rendered, "missing OOMScoreAdjust=-999"
                 if rel.endswith("service.etcd.conf.jinja"):
                     assert "--quota-backend-bytes=8589934592" in rendered, "missing 8GiB etcd quota"
                     assert "--auto-compaction-retention=1" in rendered, "missing etcd auto-compaction"
                     assert "--enable-v2=false" in rendered, "missing --enable-v2=false"
                     assert "--listen-metrics-urls=http://127.0.0.1:2381" in rendered, "missing etcd metrics URL"
+                    assert "OOMScoreAdjust=-999" in rendered, "missing OOMScoreAdjust=-999 on etcd"
                 if rel.endswith("service.kube-controller-manager.conf.jinja") or rel.endswith("service.kube-scheduler.conf.jinja"):
                     assert "--bind-address=127.0.0.1" in rendered, f"{rel} must default bind-address to 127.0.0.1"
+                    assert "--tls-min-version=VersionTLS12" in rendered, f"{rel} must enforce TLS 1.2+"
+                    assert "OOMScoreAdjust=-999" in rendered, f"{rel} must set OOMScoreAdjust=-999"
+                if rel.endswith("service.kubelet.conf.jinja") or rel.endswith("service.kube-proxy.conf.jinja"):
+                    assert "OOMScoreAdjust=-999" in rendered, f"{rel} must set OOMScoreAdjust=-999"
+                    assert "LimitNOFILE=1048576" in rendered, f"{rel} must raise LimitNOFILE"
                 rendered_count += 1
             except Exception as exc:
                 errors.append(f"[{prof['name']}] {rel}: systemd unit failed: {exc}")
 
         try:
             lb_conf = env.get_template("kube-apiserver-lb/files/kube-apiserver-lb.conf.jinja").render()
-            assert "listen 127.0.0.1:16443;" in lb_conf, "missing local L4 proxy listen directive"
-            assert "server 172.16.10.10:6443" in lb_conf, "missing master upstream backend"
+            assert "bind 127.0.0.1:16443" in lb_conf, "missing local L4 proxy bind directive"
+            assert "option tcp-check" in lb_conf, "missing HAProxy active TCP health check"
+            assert "172.16.10.10:6443 check" in lb_conf, "missing master upstream backend"
         except Exception as exc:
             errors.append(f"[{prof['name']}] kube-apiserver-lb check failed: {exc}")
 
-        # Verify P2 kubelet protection & monitoring templates
+        # Verify P2 kubelet protection, CoreDNS PDB/anti-affinity, Salt SRE config, & monitoring templates
         try:
             klet_doc = rendered_yaml_docs["formulas/kubelet/files/kubelet-config.yaml.jinja"][0]
             assert klet_doc["podPidsLimit"] == 4096
             assert klet_doc["kubeReserved"]["memory"] == "256Mi"
             assert klet_doc["systemReserved"]["memory"] == "256Mi"
             assert klet_doc["evictionHard"]["memory.available"] == "200Mi"
+            assert klet_doc["evictionSoft"]["memory.available"] == "300Mi"
+            assert klet_doc["tlsMinVersion"] == "VersionTLS12"
+            assert klet_doc["shutdownGracePeriod"] == "30s"
+            coredns_docs = rendered_yaml_docs["formulas/kube-addons/coredns/manifests/coredns.yaml"]
+            assert any(d.get("kind") == "PodDisruptionBudget" for d in coredns_docs if isinstance(d, dict))
+            coredns_dep = next(d for d in coredns_docs if isinstance(d, dict) and d.get("kind") == "Deployment")
+            assert "podAntiAffinity" in coredns_dep["spec"]["template"]["spec"]["affinity"]
             prom_doc = rendered_yaml_docs["formulas/kube-monitoring/files/prometheus-scrape.yaml.jinja"][0]
             assert len(prom_doc["scrape_configs"]) >= 6
             alert_doc = rendered_yaml_docs["formulas/kube-monitoring/files/k8s-alerts.yaml.jinja"][0]
             assert len(alert_doc["groups"][0]["rules"]) >= 7
+            assert pillar["salt"]["master"]["keep_jobs"] == 48
+            assert pillar["salt"]["minion"]["master_alive_interval"] == 30
         except Exception as exc:
             errors.append(f"[{prof['name']}] P2 kubelet/monitoring check failed: {exc}")
 

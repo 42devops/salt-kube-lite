@@ -4,6 +4,8 @@
 [Unit]
 Description=Kubernetes Controller Manager
 Documentation=https://github.com/kubernetes/kubernetes
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 ExecStart=/usr/local/bin/kube-controller-manager \
@@ -21,9 +23,12 @@ ExecStart=/usr/local/bin/kube-controller-manager \
   --use-service-account-credentials=true \
   --terminated-pod-gc-threshold=10 \
   --profiling=false \
+  --tls-min-version=VersionTLS12 \
   --v={{ pillar['kube_log_level'] }}
-Restart=on-failure
+Restart=always
 RestartSec=5
+LimitNOFILE=65536
+OOMScoreAdjust=-999
 
 [Install]
 WantedBy=multi-user.target

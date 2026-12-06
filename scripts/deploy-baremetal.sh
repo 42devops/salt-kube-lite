@@ -44,6 +44,7 @@ Commands:
   backup           Trigger etcd-backup.service and run non-destructive etcd-restore-verify.sh
   health           Inspect all cluster nodes via Salt module sklite.health
   certs            Audit X.509 certificate expiry across all nodes via Salt module sklite.certs
+  drift            Detect binary version drift and stuck orchestration flags via sklite.drift
   add-node         Bootstrap and join a newly declared worker node (--node <name>)
   remove-node      Drain, stop services, remove etcd member/node, and revoke Salt key (--node <name>)
 
@@ -642,6 +643,11 @@ cmd_certs() {
   master_exec "salt '*' sklite.certs"
 }
 
+cmd_drift() {
+  echo "=== [drift] Checking binary version drift and stuck flags via Salt sklite.drift ==="
+  master_exec "salt '*' sklite.drift"
+}
+
 cmd_add_node() {
   [ -n "${TARGET_NODE}" ] || { echo "ERROR: --node <name> is required for add-node." >&2; exit 2; }
   node_record_by_name "${TARGET_NODE}" >/dev/null || { echo "ERROR: Node '${TARGET_NODE}' not found in ${INVENTORY}." >&2; exit 1; }
@@ -677,6 +683,7 @@ case "${CMD}" in
   backup) cmd_backup ;;
   health) cmd_health ;;
   certs) cmd_certs ;;
+  drift) cmd_drift ;;
   add-node) cmd_add_node ;;
   remove-node) cmd_remove_node ;;
   *) echo "Unknown command: ${CMD}" >&2; usage ;;

@@ -3,6 +3,7 @@
 {%- set params = sysctl_cfg.get('params', {}) -%}
 
 {%- for param_name, param in params.items() %}
+{%- set sysctl_path = '/proc/sys/' + param_name.replace('.', '/') %}
 sysctl-present-{{ param_name }}:
   sysctl.present:
     - name: {{ param_name }}
@@ -14,4 +15,5 @@ sysctl-present-{{ param_name }}:
 {%- else %}
     - value: {{ param }}
 {%- endif %}
+    - onlyif: test -w {{ sysctl_path }}
 {%- endfor %}
