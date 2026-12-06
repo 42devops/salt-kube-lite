@@ -62,7 +62,7 @@ cp inventory/cluster.example.yaml inventory/cluster.yaml
 
 按实际机房修改 `inventory/cluster.yaml` 中的核心字段：
 
-- `env`：环境名（如 `prod`），决定生成 `pillar/<env>/` 与 `saltenv=<env>`。
+- `env`：环境名（如 `prod`），决定生成 `salt/pillar/<env>/` 与 `saltenv=<env>`。
 - `arch`：目标服务器架构（`amd64` 或 `arm64`）。
 - `ssh`：登录用户、端口、私钥路径，以及使用 `sudo` 时的 `become: true`。
 - `network`：`mine_subnet_cidr`、`api_vip`、`api_fqdn`、`lb_mode`（`local` 或 `external`）、`cni_plugin`（`bridge` 或 `cilium`）与 `kube_proxy_mode`（`ipvs` 或 `iptables`）。
@@ -77,7 +77,7 @@ make deploy INVENTORY=inventory/cluster.yaml
 该命令按顺序执行以下 8 个阶段，任意阶段失败立即中止并返回非零退出码：
 
 1. `preflight`：通过复用 SSH 连接（`ControlMaster`）并行检查全部节点的 OS、CPU、内存、磁盘、时钟偏差、目标 IP 网卡以及 `overlay`、`br_netfilter`、`ip_vs` 内核模块。
-2. `render`：校验清单并生成 `pillar/<env>/*`，并行下载并校验全部 GA 组件二进制的 SHA256，运行 `make lint`，最后构建 `./dist`。
+2. `render`：校验清单并生成 `salt/pillar/<env>/*`，并行下载并校验全部 GA 组件二进制的 SHA256，运行 `make lint`，最后构建 `./dist`。
 3. `bootstrap`：并行设置主机名、关闭 swap、写入 Salt Master 初始 `/etc/hosts`、安装固定版本 Salt `3008` LTS、写入 `/etc/salt/grains`、`/etc/salt/master.d/master.conf`（`open_mode: False`、`auto_accept: False`、`timeout: 300`）与 `/etc/salt/minion.d/minion.conf`，并启动 Salt 服务。
 4. `sync`：通过 `rsync -a --inplace --delete` 将 `./dist/` 增量同步到 Salt Master 的 `/srv/`。
 5. `accept-keys`：打印清单内节点的公钥指纹，逐台执行 `salt-key -y -a`，收敛 `salt.master` 与 `salt.minion`（配置实际变化时才异步重启），同步自定义模块并刷新 Salt Mine。
@@ -182,7 +182,7 @@ make deploy-rotate-encryption-key INVENTORY=inventory/cluster.yaml
 
 ### 组件版本与校验和升级
 
-一键更新版本号并拉取官方 `amd64`/`arm64` SHA256，原子同步至 `versions.yaml`、`Makefile`、`scripts/download.sh` 与 `pillar/local/*`：
+一键更新版本号并拉取官方 `amd64`/`arm64` SHA256，原子同步至 `versions.yaml`、`Makefile`、`scripts/download.sh` 与 `salt/pillar/local/*`：
 
 ```bash
 uv run --with pyyaml scripts/bump-versions.py --kubernetes v1.32.4 --fetch

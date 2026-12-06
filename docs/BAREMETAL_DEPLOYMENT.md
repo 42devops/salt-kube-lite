@@ -62,7 +62,7 @@ cp inventory/cluster.example.yaml inventory/cluster.yaml
 
 Update these fields in `inventory/cluster.yaml`:
 
-- `env`: Environment name (for example `prod`). Controls `pillar/<env>/` and `saltenv=<env>`.
+- `env`: Environment name (for example `prod`). Controls `salt/pillar/<env>/` and `saltenv=<env>`.
 - `arch`: Target CPU architecture (`amd64` or `arm64`).
 - `ssh`: Login user, port, private key path, and `become: true` when using `sudo`.
 - `network`: `mine_subnet_cidr`, `api_vip`, `api_fqdn`, `lb_mode` (`local` or `external`), `cni_plugin` (`bridge` or `cilium`), and `kube_proxy_mode` (`ipvs` or `iptables`).
@@ -77,7 +77,7 @@ make deploy INVENTORY=inventory/cluster.yaml
 This command runs eight stages and exits immediately on any failure:
 
 1. `preflight`: Checks OS, CPU, RAM, disk space, clock skew, private NIC, and `overlay`, `br_netfilter`, and `ip_vs` kernel modules across all nodes in parallel over SSH (using `ControlMaster` connection reuse).
-2. `render`: Validates the inventory, renders `pillar/<env>/*`, downloads and verifies SHA256 checksums for all GA binaries, runs `make lint`, and builds `./dist`.
+2. `render`: Validates the inventory, renders `salt/pillar/<env>/*`, downloads and verifies SHA256 checksums for all GA binaries, runs `make lint`, and builds `./dist`.
 3. `bootstrap`: Sets hostnames, disables swap, seeds the Salt Master entry in `/etc/hosts`, installs pinned Salt `3008` LTS packages, writes `/etc/salt/grains`, `/etc/salt/master.d/master.conf` (`open_mode: False`, `auto_accept: False`, `timeout: 300`), and `/etc/salt/minion.d/minion.conf`, and starts Salt services in parallel.
 4. `sync`: Pushes `./dist/` to `/srv/` on the Salt Master with `rsync -a --inplace --delete`.
 5. `accept-keys`: Prints key fingerprints for inventory nodes, runs `salt-key -y -a`, converges `salt.master` and `salt.minion` (restarting asynchronously only when configuration changes), syncs custom modules, and updates Salt Mine.
@@ -182,7 +182,7 @@ make deploy-rotate-encryption-key INVENTORY=inventory/cluster.yaml
 
 ### Component version and checksum upgrades
 
-Update versions and fetch official `amd64` and `arm64` SHA256 checksums into `versions.yaml`, `Makefile`, `scripts/download.sh`, and `pillar/local/*`:
+Update versions and fetch official `amd64` and `arm64` SHA256 checksums into `versions.yaml`, `Makefile`, `scripts/download.sh`, and `salt/pillar/local/*`:
 
 ```bash
 uv run --with pyyaml scripts/bump-versions.py --kubernetes v1.32.4 --fetch

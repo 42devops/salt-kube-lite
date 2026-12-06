@@ -21,6 +21,28 @@
 
 全部脚本、清单与 Pillar 同时支持 `amd64` 和 `arm64`。所有组件版本号与 SHA256 校验和统一维护在 [versions.yaml](./versions.yaml)。
 
+## 目录结构
+
+```text
+salt-kube-lite/
+├── Makefile                  # 统一入口（裸金属部署、本地 Lab、静态检查、打包）
+├── versions.yaml             # 组件版本与 amd64/arm64 SHA256 单一事实来源
+├── docs/                     # 裸金属部署与 Day-2 运维手册（中/英文）
+├── inventory/                # 集群清单模板（3 节点融合与 6 节点高可用）
+├── salt/                     # 全部 SaltStack 配置与代码
+│   ├── states/               # top.sls、节点角色定义与 Day-0/Day-2 编排
+│   ├── formulas/             # 组件 Formula（etcd、kube-*、containerd、salt、haproxy）
+│   ├── pillar/               # 默认基线（local/）与生产覆盖（prod/）Pillar
+│   ├── reactor/              # Salt Master 事件响应动作
+│   ├── _grains/              # 自定义 Grain
+│   ├── _macros/              # 可复用 Jinja 宏（证书签发、kubectl）
+│   ├── _modules/             # 自定义执行模块（sklite、caasp_*）
+│   └── _states/              # 自定义状态模块（caasp_cmd、caasp_retriable）
+├── scripts/                  # 生产裸金属部署、构建与版本同步脚本
+├── lab/                      # 自包含 Docker/Podman 本地实验环境（lab.sh、Containerfile.*）
+└── tests/                    # 静态检查、302 模板渲染测试、管线与 E2E 测试
+```
+
 ## 架构设计
 
 ### PKI 与安全边界
@@ -48,7 +70,7 @@ Salt 根据 Grains、Pillar 与 Mine 自动渲染按角色定制的 `/etc/motd` 
 - `sklite.drift` 比对节点实际运行二进制版本与 Pillar 目标版本，同时排查滞留的编排状态标志。
 - `sklite.summary` 输出节点硬件、角色、操作系统与组件版本摘要。
 
-控制面节点在 `/etc/kubernetes/monitoring/` 下自动生成 Prometheus 采集配置和 7 条核心告警规则。每日 `etcd-backup.timer` 落盘并校验快照（当配置了 `backup_s3_uri` 但缺少 `aws` CLI 时直接报错退出，拒绝静默跳过），`/usr/local/bin/etcd-restore-verify.sh` 负责无损恢复演练。所有 Day-2 编排在变更节点前均执行 etcd 仲裁健康门禁，覆盖逐节点带 Raft 校验的滚动升级（`orch.upgrade`）、证书轮换（`orch.rotate-certs`）、Secret 加密密钥在线无损轮换（`orch.rotate-encryption-key`）、工作节点扩容（`orch.add-node`）与安全下线（`orch.remove-node`）。生产覆盖配置见 [pillar/prod/README.zh-CN.md](./pillar/prod/README.zh-CN.md)。
+控制面节点在 `/etc/kubernetes/monitoring/` 下自动生成 Prometheus 采集配置和 7 条核心告警规则。每日 `etcd-backup.timer` 落盘并校验快照（当配置了 `backup_s3_uri` 但缺少 `aws` CLI 时直接报错退出，拒绝静默跳过），`/usr/local/bin/etcd-restore-verify.sh` 负责无损恢复演练。所有 Day-2 编排在变更节点前均执行 etcd 仲裁健康门禁，覆盖逐节点带 Raft 校验的滚动升级（`orch.upgrade`）、证书轮换（`orch.rotate-certs`）、Secret 加密密钥在线无损轮换（`orch.rotate-encryption-key`）、工作节点扩容（`orch.add-node`）与安全下线（`orch.remove-node`）。生产覆盖配置见 [salt/pillar/prod/README.zh-CN.md](./salt/pillar/prod/README.zh-CN.md)。
 
 ## 快速开始
 
@@ -106,7 +128,7 @@ ENGINE=docker make lab-e2e
 
 ### 组件版本与校验和升级
 
-一键拉取官方 `amd64`/`arm64` SHA256 并原子同步至 `versions.yaml`、`Makefile`、`scripts/download.sh` 与 `pillar/local/*`：
+一键拉取官方 `amd64`/`arm64` SHA256 并原子同步至 `versions.yaml`、`Makefile`、`scripts/download.sh` 与 `salt/pillar/local/*`：
 
 ```bash
 uv run --with pyyaml scripts/bump-versions.py --kubernetes v1.32.4 --fetch
@@ -152,7 +174,7 @@ make deploy-add-node INVENTORY=inventory/cluster.yaml NODE=worker03
 make deploy-remove-node INVENTORY=inventory/cluster.yaml NODE=worker02
 ```
 
-在裸金属或本地实验引导阶段，`scripts/deploy-baremetal.sh` 按静态 IP 自动识别每台节点的内网网卡并写入 `netiface` Grain（`pillar/local/common/init.sls` 中的 `hw:netiface` 作为兜底）。修改系统包请编辑 `pillar/local/common/packages_ubuntu.sls` 或 `pillar/local/common/packages_centos.sls`，修改集群参数请编辑 `inventory/cluster.yaml` 后运行 `make render-inventory`。
+在裸金属或本地实验引导阶段，`scripts/deploy-baremetal.sh` 按静态 IP 自动识别每台节点的内网网卡并写入 `netiface` Grain（`salt/pillar/local/common/init.sls` 中的 `hw:netiface` 作为兜底）。修改系统包请编辑 `salt/pillar/local/common/packages_ubuntu.sls` 或 `salt/pillar/local/common/packages_centos.sls`，修改集群参数请编辑 `inventory/cluster.yaml` 后运行 `make render-inventory`。
 
 ## 参考项目
 

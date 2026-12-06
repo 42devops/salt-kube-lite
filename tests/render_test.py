@@ -35,19 +35,19 @@ def deep_merge(base: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
 def load_pillar() -> dict[str, Any]:
     pillar: dict[str, Any] = {}
     pillar_files = [
-        "pillar/local/common/init.sls",
-        "pillar/local/common/packages_ubuntu.sls",
-        "pillar/local/containerd/init.sls",
-        "pillar/local/etcd/init.sls",
-        "pillar/local/kube/ca-cert.sls",
-        "pillar/local/kube/ca.sls",
-        "pillar/local/kube/params.sls",
-        "pillar/local/salt/beacons.sls",
-        "pillar/local/salt/master.sls",
-        "pillar/local/salt/mine.sls",
-        "pillar/local/salt/minion.sls",
-        "pillar/local/salt/salt.sls",
-        "pillar/local/salt/schedule.sls",
+        "salt/pillar/local/common/init.sls",
+        "salt/pillar/local/common/packages_ubuntu.sls",
+        "salt/pillar/local/containerd/init.sls",
+        "salt/pillar/local/etcd/init.sls",
+        "salt/pillar/local/kube/ca-cert.sls",
+        "salt/pillar/local/kube/ca.sls",
+        "salt/pillar/local/kube/params.sls",
+        "salt/pillar/local/salt/beacons.sls",
+        "salt/pillar/local/salt/master.sls",
+        "salt/pillar/local/salt/mine.sls",
+        "salt/pillar/local/salt/minion.sls",
+        "salt/pillar/local/salt/salt.sls",
+        "salt/pillar/local/salt/schedule.sls",
     ]
     for rel in pillar_files:
         data = yaml.safe_load((ROOT / rel).read_text(encoding="utf-8")) or {}
@@ -207,10 +207,10 @@ class SaltYamlImportExtension(Extension):
 
 def make_env(pillar: dict[str, Any], grains: dict[str, Any], existing_files: set[str]) -> jinja2.Environment:
     search_paths = [
-        str(ROOT),
-        str(ROOT / "salt" / "local"),
-        str(ROOT / "salt" / "local" / "roles"),
-        str(ROOT / "formulas"),
+        str(ROOT / "salt"),
+        str(ROOT / "salt" / "states"),
+        str(ROOT / "salt" / "states" / "roles"),
+        str(ROOT / "salt" / "formulas"),
     ]
     env = jinja2.Environment(
         loader=jinja2.FileSystemLoader(search_paths),
@@ -236,7 +236,7 @@ def make_env(pillar: dict[str, Any], grains: dict[str, Any], existing_files: set
 
 def resolve_salt_url(url: str) -> Path | None:
     rel = url[len("salt://") :]
-    for base in (ROOT / "formulas", ROOT / "salt" / "local", ROOT / "salt" / "local" / "roles"):
+    for base in (ROOT / "salt" / "formulas", ROOT / "salt" / "states", ROOT / "salt" / "states" / "roles"):
         cand = base / rel
         if cand.exists():
             return cand
@@ -320,17 +320,17 @@ def main() -> int:
         "formulas/salt/minion.sls",
         "formulas/salt/pin.sls",
         "formulas/salt/pkgrepo.sls",
-        "salt/local/roles/common/init.sls",
-        "salt/local/roles/kube-master/init.sls",
-        "salt/local/roles/kube-minion/init.sls",
-        "salt/local/roles/etcd-cluster/init.sls",
-        "salt/local/orch/kubernetes.sls",
-        "salt/local/orch/upgrade.sls",
-        "salt/local/orch/rotate-certs.sls",
-        "salt/local/orch/rotate-encryption-key.sls",
-        "salt/local/orch/add-node.sls",
-        "salt/local/orch/remove-node.sls",
-        "salt/local/orch/update-etc-hosts.sls",
+        "salt/states/roles/common/init.sls",
+        "salt/states/roles/kube-master/init.sls",
+        "salt/states/roles/kube-minion/init.sls",
+        "salt/states/roles/etcd-cluster/init.sls",
+        "salt/states/orch/kubernetes.sls",
+        "salt/states/orch/upgrade.sls",
+        "salt/states/orch/rotate-certs.sls",
+        "salt/states/orch/rotate-encryption-key.sls",
+        "salt/states/orch/add-node.sls",
+        "salt/states/orch/remove-node.sls",
+        "salt/states/orch/update-etc-hosts.sls",
     ]
 
     yaml_templates = [
@@ -466,7 +466,7 @@ def main() -> int:
 
     # Validate static TOML
     try:
-        cfg = tomllib.loads((ROOT / "formulas/containerd/files/config.toml").read_text(encoding="utf-8"))
+        cfg = tomllib.loads((ROOT / "salt/formulas/containerd/files/config.toml").read_text(encoding="utf-8"))
         assert cfg.get("version") == 2, f"Expected containerd config version 2, got {cfg.get('version')}"
         cri = cfg["plugins"]["io.containerd.grpc.v1.cri"]
         assert cri["containerd"]["runtimes"]["runc"]["options"]["SystemdCgroup"] is True
@@ -478,7 +478,7 @@ def main() -> int:
         env = make_env(pillar, prof["grains"], existing_files={"/run/systemd/resolve/resolv.conf"})
 
         for rel in sls_targets:
-            tpl_name = rel[len("formulas/") :] if rel.startswith("formulas/") else rel[len("salt/local/") :]
+            tpl_name = rel[len("formulas/") :] if rel.startswith("formulas/") else rel[len("salt/states/") :]
             try:
                 rendered = env.get_template(tpl_name).render(tpldir=tpl_name.split("/")[0])
                 parsed = yaml.safe_load(rendered)
@@ -496,7 +496,7 @@ def main() -> int:
                             if "pipefail" in str(args.get("name", "")) and args.get("shell") != "/bin/bash":
                                 errors.append(f"[{prof['name']}] {rel} ({sid}): uses pipefail without shell: /bin/bash")
                 # Check orch/kubernetes.sls requisites reference real state IDs
-                if rel == "salt/local/orch/kubernetes.sls" and isinstance(parsed, dict):
+                if rel == "salt/states/orch/kubernetes.sls" and isinstance(parsed, dict):
                     state_ids = set(parsed.keys())
                     for sid, sdef in parsed.items():
                         if not isinstance(sdef, dict):

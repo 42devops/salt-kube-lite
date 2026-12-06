@@ -135,11 +135,12 @@ def health(disk_max_pct: int = 85):
     services = {unit: _service_active(unit) for unit in _expected_services(roles)}
 
     swap_off = True
-    try:
-        with open("/proc/swaps", "r", encoding="utf-8") as f:
-            swap_off = len([line for line in f.read().splitlines()[1:] if line.strip()]) == 0
-    except OSError:
-        swap_off = True
+    if not _is_container():
+        try:
+            with open("/proc/swaps", "r", encoding="utf-8") as f:
+                swap_off = len([line for line in f.read().splitlines()[1:] if line.strip()]) == 0
+        except OSError:
+            swap_off = True
 
     root_pct = _disk_used_pct("/")
     checks = {

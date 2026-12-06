@@ -235,7 +235,7 @@ def validate_inventory(inv: dict[str, Any]) -> dict[str, Any]:
 def render_pillars(spec: dict[str, Any], out_root: Path) -> list[Path]:
     env = spec["env"]
     env_dir = out_root / env
-    local_dir = ROOT / "pillar" / "local"
+    local_dir = ROOT / "salt" / "pillar" / "local"
     written: list[Path] = []
 
     # 1. top.sls
@@ -378,7 +378,7 @@ def emit_shell_env(spec: dict[str, Any]) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate bare-metal inventory and render Salt pillars.")
     parser.add_argument("inventory", type=Path, help="Path to cluster inventory YAML")
-    parser.add_argument("--out-dir", type=Path, default=ROOT / "pillar", help="Target pillar base directory")
+    parser.add_argument("--out-dir", type=Path, default=ROOT / "salt" / "pillar", help="Target pillar base directory")
     parser.add_argument("--check-only", action="store_true", help="Validate inventory without writing files")
     parser.add_argument("--emit-env", action="store_true", help="Print shell variable assignments to stdout")
     args = parser.parse_args()

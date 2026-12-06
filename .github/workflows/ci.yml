@@ -39,8 +39,10 @@ jobs:
         uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: false
-      - name: Load kernel modules for Kubernetes nodes
-        run: sudo modprobe -a overlay br_netfilter
+      - name: Load kernel modules and disable host swap for Kubernetes nodes
+        run: |
+          sudo modprobe -a overlay br_netfilter
+          sudo swapoff -a || true
       - name: Cache verified component binaries
         uses: actions/cache@v6
         with:
@@ -69,8 +71,10 @@ jobs:
         uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: false
-      - name: Load kernel modules for Kubernetes nodes
-        run: sudo modprobe -a overlay br_netfilter
+      - name: Load kernel modules and disable host swap for Kubernetes nodes
+        run: |
+          sudo modprobe -a overlay br_netfilter
+          sudo swapoff -a || true
       - name: Cache verified component binaries
         uses: actions/cache@v6
         with:

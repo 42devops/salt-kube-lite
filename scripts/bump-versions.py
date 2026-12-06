@@ -23,9 +23,9 @@ ROOT = Path(__file__).resolve().parent.parent
 VERSIONS_FILE = ROOT / "versions.yaml"
 MAKEFILE = ROOT / "Makefile"
 DOWNLOAD_SH = ROOT / "scripts" / "download.sh"
-KUBE_PARAMS = ROOT / "pillar" / "local" / "kube" / "params.sls"
-ETCD_PILLAR = ROOT / "pillar" / "local" / "etcd" / "init.sls"
-CONTAINERD_PILLAR = ROOT / "pillar" / "local" / "containerd" / "init.sls"
+KUBE_PARAMS = ROOT / "salt" / "pillar" / "local" / "kube" / "params.sls"
+ETCD_PILLAR = ROOT / "salt" / "pillar" / "local" / "etcd" / "init.sls"
+CONTAINERD_PILLAR = ROOT / "salt" / "pillar" / "local" / "containerd" / "init.sls"
 
 
 def fetch_text(url: str) -> str:

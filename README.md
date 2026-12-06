@@ -21,6 +21,28 @@ SaltStack 3008 automation that provisions and maintains a Kubernetes `v1.32.3` c
 
 All scripts, manifests, and pillars support `amd64` and `arm64`. Component versions and SHA256 checksums live in [versions.yaml](./versions.yaml).
 
+## Directory layout
+
+```text
+salt-kube-lite/
+├── Makefile                  # Unified CLI entrypoints (deploy, lab, lint, package)
+├── versions.yaml             # Single source of truth for component versions and SHA256s
+├── docs/                     # Bare-metal deployment and Day-2 guides (EN / ZH)
+├── inventory/                # Cluster inventory templates (3-node converged and 6-node HA)
+├── salt/                     # All SaltStack configuration
+│   ├── states/               # Top file, role definitions, and Day-0/Day-2 orchestrations
+│   ├── formulas/             # Component formulas (etcd, kube-*, containerd, salt, haproxy)
+│   ├── pillar/               # Default (local/) and production override (prod/) pillars
+│   ├── reactor/              # Salt Master event reactors
+│   ├── _grains/              # Custom Salt grains
+│   ├── _macros/              # Reusable Jinja macros (certs, kubectl)
+│   ├── _modules/             # Custom execution modules (sklite, caasp_*)
+│   └── _states/              # Custom state modules (caasp_cmd, caasp_retriable)
+├── scripts/                  # Production bare-metal and build automation CLI
+├── lab/                      # Self-contained Docker/Podman systemd + SSH lab (lab.sh, Containerfile.*)
+└── tests/                    # Static lint, 302-template render tests, pipeline, and E2E suite
+```
+
 ## Architecture
 
 ### PKI and security
@@ -48,7 +70,7 @@ Salt renders a role-aware `/etc/motd` dashboard from Grains, Pillar, and Salt Mi
 - `sklite.drift` compares running binary versions against Pillar targets and detects stuck orchestration grains.
 - `sklite.summary` prints node hardware, role, OS, and version metadata.
 
-Control-plane nodes render Prometheus scrape configs and 7 alerting rules under `/etc/kubernetes/monitoring/`. A daily `etcd-backup.timer` saves and verifies snapshots (failing loudly if `backup_s3_uri` is set without the `aws` CLI), and `/usr/local/bin/etcd-restore-verify.sh` verifies restoration into a temporary directory. Day-2 orchestrations run an etcd health gate before modifying any node and handle rolling upgrades with per-member Raft verification (`orch.upgrade`), certificate rotation (`orch.rotate-certs`), online Secret encryption key rotation (`orch.rotate-encryption-key`), worker scale-out (`orch.add-node`), and node removal (`orch.remove-node`). Production overrides live in [pillar/prod/README.md](./pillar/prod/README.md).
+Control-plane nodes render Prometheus scrape configs and 7 alerting rules under `/etc/kubernetes/monitoring/`. A daily `etcd-backup.timer` saves and verifies snapshots (failing loudly if `backup_s3_uri` is set without the `aws` CLI), and `/usr/local/bin/etcd-restore-verify.sh` verifies restoration into a temporary directory. Day-2 orchestrations run an etcd health gate before modifying any node and handle rolling upgrades with per-member Raft verification (`orch.upgrade`), certificate rotation (`orch.rotate-certs`), online Secret encryption key rotation (`orch.rotate-encryption-key`), worker scale-out (`orch.add-node`), and node removal (`orch.remove-node`). Production overrides live in [salt/pillar/prod/README.md](./salt/pillar/prod/README.md).
 
 ## Quickstart
 
@@ -106,7 +128,7 @@ If you need separate Linux kernels locally (to test `ip_vs` modules or a live `c
 
 ### Component version bumps
 
-Update component versions and official `amd64`/`arm64` SHA256 checksums atomically across `versions.yaml`, `Makefile`, `scripts/download.sh`, and `pillar/local/*`:
+Update component versions and official `amd64`/`arm64` SHA256 checksums atomically across `versions.yaml`, `Makefile`, `scripts/download.sh`, and `salt/pillar/local/*`:
 
 ```bash
 uv run --with pyyaml scripts/bump-versions.py --kubernetes v1.32.4 --fetch
@@ -152,7 +174,7 @@ make deploy-add-node INVENTORY=inventory/cluster.yaml NODE=worker03
 make deploy-remove-node INVENTORY=inventory/cluster.yaml NODE=worker02
 ```
 
-During bootstrap, `scripts/deploy-baremetal.sh` detects each node's private network interface by IP and writes it to the `netiface` grain, with `hw:netiface` in `pillar/local/common/init.sls` as the fallback. Edit `pillar/local/common/packages_ubuntu.sls` or `pillar/local/common/packages_centos.sls` to change OS packages, and edit `inventory/cluster.yaml` (rendered via `make render-inventory`) to change cluster parameters.
+During bootstrap, `scripts/deploy-baremetal.sh` detects each node's private network interface by IP and writes it to the `netiface` grain, with `hw:netiface` in `salt/pillar/local/common/init.sls` as the fallback. Edit `salt/pillar/local/common/packages_ubuntu.sls` or `salt/pillar/local/common/packages_centos.sls` to change OS packages, and edit `inventory/cluster.yaml` (rendered via `make render-inventory`) to change cluster parameters.
 
 ## References
 

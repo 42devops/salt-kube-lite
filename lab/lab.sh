@@ -6,7 +6,7 @@
 # online Secret encryption key rotation, and 3-master HA failover drills.
 #
 # Usage:
-#   scripts/lab.sh <command> [options]
+#   lab/lab.sh <command> [options]
 #
 # Environment variables:
 #   ENGINE=auto|docker|podman      Container engine (default: auto)
@@ -94,7 +94,7 @@ usage() {
   if [ "${rc}" -eq 0 ]; then exec 3>&1; else exec 3>&2; fi
   cat <<'EOF' >&3
 Usage:
-  scripts/lab.sh <command> [options]
+  lab/lab.sh <command> [options]
 
 Commands:
   up                      Build image and start fresh systemd + SSH nodes
@@ -114,7 +114,7 @@ Commands:
   rotate-certs            Run forced rolling certificate rotation
   rotate-encryption-key   Run online zero-downtime Secret encryption key rotation
   verify                  Run KTHW smoke test and production invariant checks
-  down                    Remove lab containers, volumes, network, .lab/, and pillar/lab
+  down                    Remove lab containers, volumes, network, .lab/, and salt/pillar/lab
 
 Environment:
   ENGINE=auto|docker|podman   Container engine (default: auto)
@@ -285,7 +285,7 @@ warm_lab_image_cache() {
 
 cmd_down() {
   detect_engine
-  echo "=== [lab-down] Cleaning up lab containers, volumes, network, .lab/, and pillar/${ENV_NAME} (${ENGINE_KIND}) ==="
+  echo "=== [lab-down] Cleaning up lab containers, volumes, network, .lab/, and salt/pillar/${ENV_NAME} (${ENGINE_KIND}) ==="
   local sock
   for sock in /tmp/skl-lab-ssh-*; do
     [ -S "${sock}" ] && ssh -S "${sock}" -O exit dummy >/dev/null 2>&1 || true
@@ -295,7 +295,7 @@ cmd_down() {
   for n in "${ALL_POSSIBLE_NODES[@]}"; do "${ENGINE_BIN}" rm -f "$n" >/dev/null 2>&1 || true; done
   for n in "${ALL_POSSIBLE_NODES[@]}"; do "${ENGINE_BIN}" volume rm -f "skl-$n-containerd" >/dev/null 2>&1 || true; done
   "${ENGINE_BIN}" network rm "${NET}" >/dev/null 2>&1 || true
-  rm -rf "${LAB_DIR}" "${ROOT}/pillar/${ENV_NAME}" "${ROOT}/dist/salt/${ENV_NAME}" "${ROOT}/dist/pillar/${ENV_NAME}"
+  rm -rf "${LAB_DIR}" "${ROOT}/salt/pillar/${ENV_NAME}" "${ROOT}/dist/salt/${ENV_NAME}" "${ROOT}/dist/pillar/${ENV_NAME}"
 }
 
 cmd_up() {
@@ -592,7 +592,7 @@ cmd_ssh() {
 
 cmd_exec() {
   detect_engine
-  [ "$#" -ge 3 ] && [ "$2" = "--" ] || { echo "Usage: scripts/lab.sh exec <node> -- <cmd...>" >&2; exit 2; }
+  [ "$#" -ge 3 ] && [ "$2" = "--" ] || { echo "Usage: lab/lab.sh exec <node> -- <cmd...>" >&2; exit 2; }
   local node="$1"
   shift 2
   "${ENGINE_BIN}" exec "${node}" "$@"

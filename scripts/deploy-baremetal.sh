@@ -29,7 +29,7 @@ Usage:
 
 Commands:
   preflight        Check SSH, sudo, OS, hardware, clock skew, NICs, and kernel modules
-  render           Validate inventory, render pillar/<env>, download binaries, lint, build dist/
+  render           Validate inventory, render salt/pillar/<env>, download binaries, lint, build dist/
   bootstrap        Install Salt 3008 LTS and configure grains/master/minion on all nodes in parallel
   sync             Rsync ./dist to Salt Master /srv
   accept-keys      Explicitly accept inventory minion keys, converge salt.master/minion, verify ping
@@ -233,7 +233,7 @@ cmd_preflight() {
 }
 
 cmd_render() {
-  echo "=== [render] Rendering pillar/${INV_ENV}, preparing binaries (${INV_ARCH}), linting, building dist/ ==="
+  echo "=== [render] Rendering salt/pillar/${INV_ENV}, preparing binaries (${INV_ARCH}), linting, building dist/ ==="
   run_python_yaml "${ROOT}/scripts/render-inventory.py" "${INVENTORY}"
   if [ -n "${OFFLINE_BUNDLE}" ]; then
     "${ROOT}/scripts/offline-bundle.sh" unpack "${OFFLINE_BUNDLE}"

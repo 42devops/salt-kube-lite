@@ -48,7 +48,7 @@ def load_yaml(path: Path) -> dict:
 
 
 def test_render_3node_and_6node() -> None:
-    local_params = load_yaml(ROOT / "pillar" / "local" / "kube" / "params.sls")
+    local_params = load_yaml(ROOT / "salt" / "pillar" / "local" / "kube" / "params.sls")
     k8s_components = (
         "kubectl",
         "kube-apiserver",
@@ -193,7 +193,7 @@ def test_negative_validations() -> None:
 
 
 def test_cli_surfaces() -> None:
-    lab_script = ROOT / "scripts" / "lab.sh"
+    lab_script = ROOT / "lab" / "lab.sh"
     run(["bash", "-n", str(DEPLOY_SCRIPT)])
     run(["bash", "-n", str(OFFLINE_SCRIPT)])
     run(["bash", "-n", str(lab_script)])

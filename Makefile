@@ -25,23 +25,21 @@ CRICTL_VERSION ?= v1.32.0
 
 all:
 	@mkdir -p dist/salt/$(env) dist/pillar/$(env)
-	@if [ -d "./salt/$(env)" ]; then \
-	  rsync -a ./salt/$(env)/ ./dist/salt/$(env)/ --delete; \
-	else \
-	  rsync -a ./salt/local/ ./dist/salt/$(env)/ --delete; \
+	@rsync -a ./salt/states/ ./dist/salt/$(env)/ --delete
+	@if [ "$(env)" != "local" ]; then \
 	  sed -i.bak "1s/^local:/$(env):/" ./dist/salt/$(env)/top.sls && rm -f ./dist/salt/$(env)/top.sls.bak; \
 	fi
-	@rsync -a ./_grains/ ./dist/salt/$(env)/_grains/ --delete
-	@rsync -a ./_macros/ ./dist/salt/$(env)/_macros/ --delete
-	@rsync -a ./_states/ ./dist/salt/$(env)/_states/ --delete
-	@rsync -a ./_modules/ ./dist/salt/$(env)/_modules/ --delete
-	@rsync -a ./reactor/ ./dist/reactor/ --delete
-	@rsync -a ./formulas/ ./dist/formulas/ --delete
-	@rsync -a ./pillar/local/ ./dist/pillar/$(env)/ --delete
-	@if [ "$(env)" != "local" ] && [ -d "./pillar/$(env)" ]; then \
-	  rsync -a ./pillar/$(env)/ ./dist/pillar/$(env)/; \
+	@rsync -a ./salt/_grains/ ./dist/salt/$(env)/_grains/ --delete
+	@rsync -a ./salt/_macros/ ./dist/salt/$(env)/_macros/ --delete
+	@rsync -a ./salt/_states/ ./dist/salt/$(env)/_states/ --delete
+	@rsync -a ./salt/_modules/ ./dist/salt/$(env)/_modules/ --delete
+	@rsync -a ./salt/reactor/ ./dist/reactor/ --delete
+	@rsync -a ./salt/formulas/ ./dist/formulas/ --delete
+	@rsync -a ./salt/pillar/local/ ./dist/pillar/$(env)/ --delete
+	@if [ "$(env)" != "local" ] && [ -d "./salt/pillar/$(env)" ]; then \
+	  rsync -a ./salt/pillar/$(env)/ ./dist/pillar/$(env)/; \
 	fi
-	@if [ "$(env)" != "local" ] && [ ! -f "./pillar/$(env)/salt/minion.sls" ]; then \
+	@if [ "$(env)" != "local" ] && [ ! -f "./salt/pillar/$(env)/salt/minion.sls" ]; then \
 	  sed -i.bak "s/saltenv: local/saltenv: $(env)/" ./dist/pillar/$(env)/salt/minion.sls && rm -f ./dist/pillar/$(env)/salt/minion.sls.bak; \
 	fi
 	@echo "Copying local binaries (ARCH=$(ARCH)) to ./dist..."
@@ -104,7 +102,7 @@ package:
 
 clean:
 	@echo "Cleaning local lab (if running)..."
-	@./scripts/lab.sh down >/dev/null 2>&1 || true
+	@./lab/lab.sh down >/dev/null 2>&1 || true
 	@echo -n "Removing ./dist directory..."
 	@rm -rf dist
 	@echo "DONE"
@@ -170,55 +168,55 @@ bump-versions:
 
 # Universal local systemd + SSH lab (auto-detects Docker or Podman; LAB_OS=ubuntu24|rocky9; LAB_TOPO=converged|ha)
 lab-up:
-	@./scripts/lab.sh up
+	@./lab/lab.sh up
 
 lab-deploy:
-	@./scripts/lab.sh deploy
+	@./lab/lab.sh deploy
 
 lab-day2:
-	@./scripts/lab.sh day2
+	@./lab/lab.sh day2
 
 lab-scale:
-	@./scripts/lab.sh scale
+	@./lab/lab.sh scale
 
 lab-ha-failover:
-	@LAB_TOPO=ha ./scripts/lab.sh ha-failover
+	@LAB_TOPO=ha ./lab/lab.sh ha-failover
 
 lab-e2e:
-	@./scripts/lab.sh e2e
+	@./lab/lab.sh e2e
 
 lab-ssh:
-	@./scripts/lab.sh ssh $(NODE)
+	@./lab/lab.sh ssh $(NODE)
 
 lab-status:
-	@./scripts/lab.sh status
+	@./lab/lab.sh status
 
 lab-plan:
-	@./scripts/lab.sh plan
+	@./lab/lab.sh plan
 
 lab-health:
-	@./scripts/lab.sh health
+	@./lab/lab.sh health
 
 lab-certs:
-	@./scripts/lab.sh certs
+	@./lab/lab.sh certs
 
 lab-drift:
-	@./scripts/lab.sh drift
+	@./lab/lab.sh drift
 
 lab-backup:
-	@./scripts/lab.sh backup
+	@./lab/lab.sh backup
 
 lab-rotate-certs:
-	@./scripts/lab.sh rotate-certs
+	@./lab/lab.sh rotate-certs
 
 lab-rotate-encryption-key:
-	@./scripts/lab.sh rotate-encryption-key
+	@./lab/lab.sh rotate-encryption-key
 
 lab-verify:
-	@./scripts/lab.sh verify
+	@./lab/lab.sh verify
 
 lab-down:
-	@./scripts/lab.sh down
+	@./lab/lab.sh down
 
 # Fast Podman P0/P1/P2/P3 deep-assertion suite (used by verify-salt-kube-lite skill)
 e2e: all

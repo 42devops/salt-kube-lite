@@ -10,7 +10,7 @@ cd "${ROOT_DIR}"
 ERRORS=0
 
 echo "=== [1/3] Checking Shell scripts syntax (bash -n) ==="
-for shfile in scripts/download.sh scripts/smoke-test.sh scripts/deploy-baremetal.sh scripts/offline-bundle.sh scripts/lab.sh tests/lint.sh tests/e2e/run.sh; do
+for shfile in scripts/download.sh scripts/smoke-test.sh scripts/deploy-baremetal.sh scripts/offline-bundle.sh lab/lab.sh tests/lint.sh tests/e2e/run.sh; do
   if [ -f "${shfile}" ]; then
     if ! bash -n "${shfile}"; then
       echo "FAIL: Shell syntax error in ${shfile}"
@@ -53,7 +53,7 @@ for pat in "${BAD_PATTERNS[@]}"; do
   GREP_ARGS+=(-e "${pat}")
 done
 
-if grep -rnIE --exclude-dir=.git --exclude-dir=dist --exclude-dir=binaries --exclude-dir=.cache --exclude="lint.sh" --exclude="pillar.example" "${GREP_ARGS[@]}" _grains _modules _states formulas pillar salt scripts Makefile 2>/dev/null; then
+if grep -rnIE --exclude-dir=.git --exclude-dir=dist --exclude-dir=binaries --exclude-dir=.cache --exclude="lint.sh" --exclude="pillar.example" "${GREP_ARGS[@]}" salt scripts lab Makefile 2>/dev/null; then
   echo "FAIL: Found deprecated/broken pattern(s) above."
   ERRORS=$((ERRORS + 1))
 fi
@@ -82,7 +82,7 @@ errors = 0
 
 # 1. Python syntax across all repository Python files
 py_files = sorted(
-    p for d in ("_grains", "_modules", "_states", "scripts", "tests")
+    p for d in ("salt", "scripts", "tests")
     for p in pathlib.Path(d).rglob("*.py")
     if ".cache" not in p.parts and "binaries" not in p.parts
 )
@@ -102,9 +102,9 @@ except ImportError:
 
 # 2. Static YAML syntax
 static_yaml_files = sorted(set(
-    glob.glob("pillar/**/*.sls", recursive=True)
+    glob.glob("salt/pillar/**/*.sls", recursive=True)
     + glob.glob("inventory/*.yaml")
-    + ["versions.yaml", "salt/local/top.sls", "formulas/caserver/files/signing_policies.conf"]
+    + ["versions.yaml", "salt/states/top.sls", "salt/formulas/caserver/files/signing_policies.conf"]
 ))
 for path in static_yaml_files:
     text = pathlib.Path(path).read_text(encoding="utf-8")

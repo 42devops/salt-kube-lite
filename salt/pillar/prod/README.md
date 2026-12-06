@@ -9,7 +9,7 @@ cp inventory/cluster.example.yaml inventory/cluster.yaml
 make render-inventory INVENTORY=inventory/cluster.yaml
 ```
 
-`make all env=prod` layers `pillar/local/` defaults beneath `pillar/prod/` overrides and copies `salt/local/` into `dist/salt/prod/`, avoiding duplicate shared pillar files.
+`make all env=prod` layers `salt/pillar/local/` defaults beneath `salt/pillar/prod/` overrides and copies `salt/states/` into `dist/salt/prod/`, avoiding duplicate shared pillar files.
 
 Preview changes before applying them in production:
 

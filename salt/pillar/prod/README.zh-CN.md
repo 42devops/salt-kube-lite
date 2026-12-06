@@ -9,7 +9,7 @@ cp inventory/cluster.example.yaml inventory/cluster.yaml
 make render-inventory INVENTORY=inventory/cluster.yaml
 ```
 
-执行 `make all env=prod` 时，构建脚本会以 `pillar/local/` 作为默认基线，将 `pillar/prod/` 覆盖层叠加其上，并把 `salt/local/` 复制到 `dist/salt/prod/`，因此无需在生产目录重复维护公共 Pillar。
+执行 `make all env=prod` 时，构建脚本会以 `salt/pillar/local/` 作为默认基线，将 `salt/pillar/prod/` 覆盖层叠加其上，并把 `salt/states/` 复制到 `dist/salt/prod/`，因此无需在生产目录重复维护公共 Pillar。
 
 在生产环境应用变更前先执行 Dry-Run 预览差异：
 
