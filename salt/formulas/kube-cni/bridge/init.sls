@@ -12,7 +12,11 @@ include:
 
 /etc/cni/net.d/99-loopback.conf:
   file.managed:
-    - source: salt://kube-cni/bridge/files/99-loopback.conf
     - mode: '0644'
+    - contents: |
+        {
+          "cniVersion": "0.3.1",
+          "type": "loopback"
+        }
     - require:
       - file: /etc/cni/net.d

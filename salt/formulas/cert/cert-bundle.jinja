@@ -1,8 +1,0 @@
-{%- if salt['file.file_exists'](certificate) and salt['file.file_exists'](key) -%}
-{%- import_text certificate as certificate -%}
-{%- import_text key as key -%}
-{{ certificate }}
-{{ key }}
-{%- else -%}
-# Pending certificate generation (dry-run): {{ certificate }} + {{ key }}
-{%- endif -%}

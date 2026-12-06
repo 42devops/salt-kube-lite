@@ -1,11 +1,4 @@
-"""Custom Salt execution module for salt-kube-lite SRE health, cert, drift, and summary checks.
-
-Usage from Salt Master:
-  salt '*' sklite.health
-  salt '*' sklite.certs warn_days=90
-  salt '*' sklite.drift
-  salt '*' sklite.summary
-"""
+"""Salt execution module for salt-kube-lite SRE health, cert, drift, and summary checks."""
 
 from __future__ import annotations
 
@@ -17,7 +10,6 @@ import shutil
 import socket
 import ssl
 import subprocess
-import urllib.error
 import urllib.request
 
 __virtualname__ = "sklite"
@@ -27,18 +19,15 @@ def __virtual__():
     return __virtualname__
 
 
-def _service_active(unit: str) -> bool:
-    proc = subprocess.run(
-        ["systemctl", "is-active", "--quiet", unit],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-    )
-    return proc.returncode == 0
-
-
-def _chrony_unit() -> str:
-    return "chrony" if __grains__.get("os_family") == "Debian" else "chronyd"
+def _pillar_get(key: str, default=None):
+    """Read unmasked pillar values directly (Salt 3008 masks pillar.get outside Jinja)."""
+    cur = __pillar__
+    for part in key.split(":"):
+        if isinstance(cur, dict) and part in cur:
+            cur = cur[part]
+        else:
+            return default
+    return default if cur in (None, "") else cur
 
 
 def _is_container() -> bool:
@@ -50,44 +39,16 @@ def _is_container() -> bool:
     )
 
 
-def _pillar_get(key: str, default=None):
-    """Read plain unmasked pillar values directly from __pillar__ (Salt 3008 masks pillar.get outside Jinja)."""
-    cur = __pillar__
-    for part in key.split(":"):
-        if isinstance(cur, dict) and part in cur:
-            cur = cur[part]
-        else:
-            return default
-    return default if cur is None or cur == "" else cur
+def _service_active(unit: str) -> bool:
+    return subprocess.run(
+        ["systemctl", "is-active", "--quiet", unit],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+    ).returncode == 0
 
 
-def _expected_services(roles: list[str]) -> list[str]:
-    units: list[str] = ["salt-minion"]
-    if not _is_container() and _pillar_get("chrony:enabled", True):
-        units.append(_chrony_unit())
-    if "salt" in roles:
-        units.append("salt-master")
-    if "etcd" in roles:
-        units.append("etcd")
-    if "kube-master" in roles:
-        units.extend(["kube-apiserver", "kube-controller-manager", "kube-scheduler"])
-    if "kube-minion" in roles:
-        units.extend(["containerd", "kubelet", "kube-proxy"])
-        lb_mode = _pillar_get("kubernetes:lookup:kube-apiserver:lb:mode", "local")
-        if str(lb_mode).lower() == "local":
-            units.append("kube-apiserver-lb")
-    return units
-
-
-def _http_probe(
-    url: str,
-    expect: str = "ok",
-    timeout: float = 3.0,
-    cafile: str | None = None,
-    certfile: str | None = None,
-    keyfile: str | None = None,
-    insecure: bool = False,
-) -> tuple[bool, str]:
+def _http_probe(url: str, expect: str = "ok", cafile: str | None = None,
+                certfile: str | None = None, keyfile: str | None = None,
+                insecure: bool = False) -> tuple[bool, str]:
     try:
         handlers: list[urllib.request.BaseHandler] = [urllib.request.ProxyHandler({})]
         if url.startswith("https://"):
@@ -96,19 +57,14 @@ def _http_probe(
             else:
                 ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
                 ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-                ctx.check_hostname = True
-                ctx.verify_mode = ssl.CERT_REQUIRED
-                # Python 3.13+ enables VERIFY_X509_STRICT by default, which rejects
-                # Salt x509 leaf certs lacking optional AKI extensions.
+                # Python 3.13+ enables VERIFY_X509_STRICT, rejecting Salt x509 leaf certs without AKI.
                 ctx.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
                 if cafile:
                     ctx.load_verify_locations(cafile=cafile)
                 if certfile and keyfile:
                     ctx.load_cert_chain(certfile=certfile, keyfile=keyfile)
             handlers.append(urllib.request.HTTPSHandler(context=ctx))
-        opener = urllib.request.build_opener(*handlers)
-        req = urllib.request.Request(url, method="GET")
-        with opener.open(req, timeout=timeout) as resp:
+        with urllib.request.build_opener(*handlers).open(url, timeout=3.0) as resp:
             body = resp.read().decode("utf-8", errors="replace").strip()
             ok = resp.status == 200 and (not expect or expect in body)
             return ok, "" if ok else f"status={resp.status} body={body[:120]}"
@@ -116,42 +72,52 @@ def _http_probe(
         return False, f"{type(exc).__name__}: {exc}"
 
 
-def _tcp_probe(host: str, port: int, timeout: float = 2.0) -> bool:
+def _tcp_probe(host: str, port: int) -> bool:
     try:
-        with socket.create_connection((host, int(port)), timeout=timeout):
+        with socket.create_connection((host, int(port)), timeout=2.0):
             return True
     except OSError:
         return False
 
 
 def _disk_used_pct(path: str) -> float:
-    usage = shutil.disk_usage(path)
-    return round((usage.used / usage.total) * 100.0, 1) if usage.total else 0.0
+    u = shutil.disk_usage(path)
+    return round((u.used / u.total) * 100.0, 1) if u.total else 0.0
+
+
+def _node_name() -> str:
+    return __grains__.get("nodename", __grains__.get("id", "unknown"))
 
 
 def health(disk_max_pct: int = 85):
-    """Inspect systemd services, functional L4/L7 health probes, and host invariants."""
+    """Inspect systemd services, L4/L7 health probes, and host invariants."""
     roles = list(__grains__.get("roles", []))
-    services = {unit: _service_active(unit) for unit in _expected_services(roles)}
+    lb_local = str(_pillar_get("kubernetes:lookup:kube-apiserver:lb:mode", "local")).lower() == "local"
+    units = ["salt-minion"]
+    if not _is_container() and _pillar_get("chrony:enabled", True):
+        units.append("chrony" if __grains__.get("os_family") == "Debian" else "chronyd")
+    if "salt" in roles:
+        units.append("salt-master")
+    if "etcd" in roles:
+        units.append("etcd")
+    if "kube-master" in roles:
+        units.extend(["kube-apiserver", "kube-controller-manager", "kube-scheduler"])
+    if "kube-minion" in roles:
+        units.extend(["containerd", "kubelet", "kube-proxy"] + (["kube-apiserver-lb"] if lb_local else []))
 
+    services = {u: _service_active(u) for u in units}
     swap_off = True
-    if not _is_container():
-        try:
-            with open("/proc/swaps", "r", encoding="utf-8") as f:
-                swap_off = len([line for line in f.read().splitlines()[1:] if line.strip()]) == 0
-        except OSError:
-            swap_off = True
+    if not _is_container() and os.path.exists("/proc/swaps"):
+        with open("/proc/swaps", encoding="utf-8") as f:
+            swap_off = not any(line.strip() for line in f.read().splitlines()[1:])
 
     root_pct = _disk_used_pct("/")
-    checks = {
-        "swap_disabled": swap_off,
-        "disk_root_ok": root_pct < float(disk_max_pct),
-    }
+    checks = {"swap_disabled": swap_off, "disk_root_ok": root_pct < float(disk_max_pct)}
     probes: dict[str, bool] = {}
     probe_errors: dict[str, str] = {}
 
-    def _record_http(name: str, **kwargs) -> None:
-        ok, err = _http_probe(**kwargs)
+    def record(name: str, **kw) -> None:
+        ok, err = _http_probe(**kw)
         probes[name] = ok
         if err:
             probe_errors[name] = err
@@ -160,129 +126,70 @@ def health(disk_max_pct: int = 85):
         etcd_dir = _pillar_get("etcd:data_dir", "/var/lib/etcd")
         if os.path.isdir(etcd_dir):
             checks["disk_etcd_ok"] = _disk_used_pct(etcd_dir) < float(disk_max_pct)
-        _record_http("etcd_health", url="http://127.0.0.1:2381/health", expect="true")
+        record("etcd_health", url="http://127.0.0.1:2381/health", expect="true")
 
     if "kube-master" in roles:
-        ca_file = _pillar_get("ssl:ca_file", "/etc/pki/trust/anchors/DevOps_CA.crt")
-        cli_crt = _pillar_get("ssl:kubectl_crt", "/etc/pki/kubectl-client-cert.crt")
-        cli_key = _pillar_get("ssl:kubectl_key", "/etc/pki/kubectl-client-cert.key")
         api_port = _pillar_get("kubernetes:lookup:kube-apiserver:apiserver_port", "6443")
-        _record_http(
-            "apiserver_livez",
-            url=f"https://127.0.0.1:{api_port}/livez",
-            expect="ok",
-            cafile=ca_file,
-            certfile=cli_crt,
-            keyfile=cli_key,
-        )
-        _record_http(
-            "controller_manager_healthz",
-            url="https://127.0.0.1:10257/healthz",
-            expect="ok",
-            insecure=True,
-        )
-        _record_http(
-            "scheduler_healthz",
-            url="https://127.0.0.1:10259/healthz",
-            expect="ok",
-            insecure=True,
-        )
+        record("apiserver_livez", url=f"https://127.0.0.1:{api_port}/livez",
+               cafile=_pillar_get("ssl:ca_file", "/etc/pki/trust/anchors/DevOps_CA.crt"),
+               certfile=_pillar_get("ssl:kubectl_crt", "/etc/pki/kubectl-client-cert.crt"),
+               keyfile=_pillar_get("ssl:kubectl_key", "/etc/pki/kubectl-client-cert.key"))
+        record("controller_manager_healthz", url="https://127.0.0.1:10257/healthz", insecure=True)
+        record("scheduler_healthz", url="https://127.0.0.1:10259/healthz", insecure=True)
 
     if "kube-minion" in roles:
         checks["br_netfilter_loaded"] = os.path.exists("/proc/sys/net/bridge/bridge-nf-call-iptables")
-        _record_http("kubelet_healthz", url="http://127.0.0.1:10248/healthz", expect="ok")
+        record("kubelet_healthz", url="http://127.0.0.1:10248/healthz")
         probes["containerd_socket"] = os.path.exists("/run/containerd/containerd.sock")
-        lb_mode = str(_pillar_get("kubernetes:lookup:kube-apiserver:lb:mode", "local")).lower()
-        if lb_mode == "local":
-            lb_bind = _pillar_get("kubernetes:lookup:kube-apiserver:lb:bind_address", "127.0.0.1")
-            lb_port = int(_pillar_get("kubernetes:lookup:kube-apiserver:lb:port", 16443))
-            probes["apiserver_lb_tcp"] = _tcp_probe(lb_bind, lb_port)
+        if lb_local:
+            probes["apiserver_lb_tcp"] = _tcp_probe(
+                _pillar_get("kubernetes:lookup:kube-apiserver:lb:bind_address", "127.0.0.1"),
+                int(_pillar_get("kubernetes:lookup:kube-apiserver:lb:port", 16443)),
+            )
 
-    all_ok = all(services.values()) and all(checks.values()) and all(probes.values())
-    result = {
-        "healthy": all_ok,
-        "node": __grains__.get("nodename", __grains__.get("id", "unknown")),
-        "roles": roles,
-        "services": services,
-        "checks": checks,
-        "probes": probes,
-        "disk_root_pct": root_pct,
+    res = {
+        "healthy": all(services.values()) and all(checks.values()) and all(probes.values()),
+        "node": _node_name(), "roles": roles, "services": services,
+        "checks": checks, "probes": probes, "disk_root_pct": root_pct,
     }
     if probe_errors:
-        result["probe_errors"] = probe_errors
-    return result
+        res["probe_errors"] = probe_errors
+    return res
 
 
 def certs(warn_days: int = 90):
     """Audit X.509 certificates under /etc/pki/*.crt and the cluster CA anchor."""
     now = datetime.datetime.now(datetime.timezone.utc)
-    results = {}
-    overall = "OK"
-    min_days: int | None = None
-
     paths = sorted(glob.glob("/etc/pki/*.crt"))
     ca_anchor = _pillar_get("ssl:ca_file", "/etc/pki/trust/anchors/DevOps_CA.crt")
     if os.path.isfile(ca_anchor) and ca_anchor not in paths:
         paths.append(ca_anchor)
 
+    results, overall, min_days = {}, "OK", None
     for path in paths:
         name = os.path.basename(path)
-        proc = subprocess.run(
-            ["openssl", "x509", "-noout", "-enddate", "-subject", "-in", path],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        proc = subprocess.run(["openssl", "x509", "-noout", "-enddate", "-subject", "-in", path],
+                              capture_output=True, text=True, check=False)
         if proc.returncode != 0:
             results[name] = {"status": "ERROR", "error": proc.stderr.strip()}
             overall = "ERROR"
             continue
-
-        not_after_raw = ""
-        subject = ""
-        for line in proc.stdout.splitlines():
-            if line.startswith("notAfter="):
-                not_after_raw = line.split("=", 1)[1].strip()
-            elif line.startswith("subject="):
-                subject = line.split("=", 1)[1].strip()
-
+        kv = dict(line.split("=", 1) for line in proc.stdout.splitlines() if "=" in line)
+        not_after = kv.get("notAfter", "").strip()
         try:
-            expiry = datetime.datetime.strptime(not_after_raw, "%b %d %H:%M:%S %Y %Z").replace(
-                tzinfo=datetime.timezone.utc
-            )
-            days_left = (expiry - now).days
+            days = (datetime.datetime.strptime(not_after, "%b %d %H:%M:%S %Y %Z").replace(tzinfo=datetime.timezone.utc) - now).days
         except ValueError:
-            results[name] = {"status": "ERROR", "not_after": not_after_raw, "subject": subject}
+            results[name] = {"status": "ERROR", "not_after": not_after, "subject": kv.get("subject", "").strip()}
             overall = "ERROR"
             continue
+        min_days = days if min_days is None else min(min_days, days)
+        status = "EXPIRED" if days <= 0 else ("EXPIRING" if days <= int(warn_days) else "OK")
+        if status == "EXPIRED" or (status == "EXPIRING" and overall == "OK"):
+            overall = status
+        results[name] = {"status": status, "days_left": days, "not_after": not_after, "subject": kv.get("subject", "").strip()}
 
-        if min_days is None or days_left < min_days:
-            min_days = days_left
-
-        if days_left <= 0:
-            status = "EXPIRED"
-            overall = "EXPIRED"
-        elif days_left <= int(warn_days):
-            status = "EXPIRING"
-            if overall == "OK":
-                overall = "EXPIRING"
-        else:
-            status = "OK"
-
-        results[name] = {
-            "status": status,
-            "days_left": days_left,
-            "not_after": not_after_raw,
-            "subject": subject,
-        }
-
-    return {
-        "status": overall,
-        "warn_days": int(warn_days),
-        "count": len(results),
-        "min_days_left": min_days,
-        "certificates": results,
-    }
+    return {"status": overall, "warn_days": int(warn_days), "count": len(results),
+            "min_days_left": min_days, "certificates": results}
 
 
 def _cmd_version(cmd: list[str]) -> str:
@@ -297,62 +204,39 @@ def _cmd_version(cmd: list[str]) -> str:
 def drift():
     """Detect binary version drift against Pillar targets and stuck orchestration grains."""
     roles = list(__grains__.get("roles", []))
-    target_k8s = str(_pillar_get("kubernetes:lookup:version", "")).lstrip("v")
-    target_etcd = str(_pillar_get("etcd:version", "")).lstrip("v")
-    target_ctrd = str(_pillar_get("containerd:version", "")).lstrip("v")
+    k8s = str(_pillar_get("kubernetes:lookup:version", "")).lstrip("v")
+    targets: list[tuple[str, str]] = []
+    if "etcd" in roles:
+        targets.append(("etcd", str(_pillar_get("etcd:version", "")).lstrip("v")))
+    if "kube-master" in roles:
+        targets.extend([(b, k8s) for b in ("kube-apiserver", "kube-controller-manager", "kube-scheduler")])
+    if "kube-minion" in roles:
+        targets.extend([("kubelet", k8s), ("kube-proxy", k8s), ("containerd", str(_pillar_get("containerd:version", "")).lstrip("v"))])
 
-    checks: dict[str, dict[str, str]] = {}
-    mismatches: list[str] = []
-
-    def _compare(name: str, cmd: list[str], want: str) -> None:
+    checks, mismatches = {}, []
+    for name, want in targets:
         if not want:
-            return
-        got = _cmd_version(cmd).lstrip("v")
+            continue
+        got = _cmd_version([f"/usr/local/bin/{name}", "--version"]).lstrip("v")
         checks[name] = {"running": got, "target": want}
         if got != want:
             mismatches.append(f"{name}: running={got} target={want}")
 
-    if "etcd" in roles:
-        _compare("etcd", ["/usr/local/bin/etcd", "--version"], target_etcd)
-    if "kube-master" in roles:
-        _compare("kube-apiserver", ["/usr/local/bin/kube-apiserver", "--version"], target_k8s)
-        _compare("kube-controller-manager", ["/usr/local/bin/kube-controller-manager", "--version"], target_k8s)
-        _compare("kube-scheduler", ["/usr/local/bin/kube-scheduler", "--version"], target_k8s)
-    if "kube-minion" in roles:
-        _compare("kubelet", ["/usr/local/bin/kubelet", "--version"], target_k8s)
-        _compare("kube-proxy", ["/usr/local/bin/kube-proxy", "--version"], target_k8s)
-        _compare("containerd", ["/usr/local/bin/containerd", "--version"], target_ctrd)
-
-    stuck_flags = [
-        flag
-        for flag in ("bootstrap_in_progress", "update_in_progress", "removal_in_progress")
-        if __grains__.get(flag)
-    ]
-
-    return {
-        "drifted": bool(mismatches or stuck_flags),
-        "node": __grains__.get("nodename", __grains__.get("id", "unknown")),
-        "versions": checks,
-        "mismatches": mismatches,
-        "stuck_flags": stuck_flags,
-    }
+    stuck = [f for f in ("bootstrap_in_progress", "update_in_progress", "removal_in_progress") if __grains__.get(f)]
+    return {"drifted": bool(mismatches or stuck), "node": _node_name(),
+            "versions": checks, "mismatches": mismatches, "stuck_flags": stuck}
 
 
 def summary():
     """Return a compact operational summary of this node."""
     netiface = __grains__.get("netiface") or _pillar_get("hw:netiface", "eth1")
     addrs = __grains__.get("ip4_interfaces", {}).get(netiface, [])
-    disk = shutil.disk_usage("/")
     return {
-        "node": __grains__.get("nodename", __grains__.get("id", "unknown")),
-        "ip": addrs[0] if addrs else "unknown",
-        "netiface": netiface,
+        "node": _node_name(), "ip": addrs[0] if addrs else "unknown", "netiface": netiface,
         "roles": list(__grains__.get("roles", [])),
         "os": f"{__grains__.get('osfullname', '')} {__grains__.get('osrelease', '')}".strip(),
-        "kernel": __grains__.get("kernelrelease", ""),
-        "cpus": __grains__.get("num_cpus", 0),
-        "mem_mb": __grains__.get("mem_total", 0),
-        "root_free_gb": round(disk.free / (1024**3), 1),
+        "kernel": __grains__.get("kernelrelease", ""), "cpus": __grains__.get("num_cpus", 0),
+        "mem_mb": __grains__.get("mem_total", 0), "root_free_gb": round(shutil.disk_usage("/").free / (1024**3), 1),
         "kubernetes_version": _pillar_get("kubernetes:lookup:version", "unknown"),
         "bootstrap_complete": bool(__grains__.get("bootstrap_complete", False)),
     }

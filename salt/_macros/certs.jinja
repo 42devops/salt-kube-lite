@@ -1,24 +1,18 @@
-
 {% macro alt_names(lst=[]) -%}
-  {#- add all the names and IPs we know about -#}
-  {%- set netiface = grains.get('netiface', salt.caasp_pillar.get('hw:netiface', 'eth1')) -%}
+  {%- set netiface = grains.get('netiface', salt['pillar.get']('hw:netiface', 'eth1')) -%}
   {%- set this_ip = grains['ip4_interfaces'][netiface][0] -%}
   {%- set altNames = [
     "DNS:" + grains['nodename'], "DNS:" + grains['nodename'] + "." + pillar['internal_infra_domain'],
     "DNS:" + grains['machine_id'], "DNS:" + grains['machine_id'] + "." + pillar['internal_infra_domain'],
     "IP:" + this_ip, "DNS:localhost", "IP:127.0.0.1",
-    "IP:" + salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:cluster_ip'),
-    "IP:" + salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:PUBLIC_ADDRESS'),
-    "IP:" + salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:extra_ips', '127.0.0.1')
+    "IP:" + salt['pillar.get']('kubernetes:lookup:kube-apiserver:cluster_ip', ''),
+    "IP:" + salt['pillar.get']('kubernetes:lookup:kube-apiserver:PUBLIC_ADDRESS', ''),
+    "IP:" + salt['pillar.get']('kubernetes:lookup:kube-apiserver:extra_ips', '127.0.0.1')
   ] -%}
-  {#- append all the names/IPs provided (if not empty) -#}
   {%- for name in lst -%}
-    {%- if name and name|length > 0 -%}
-      {%- if salt['caasp_filters.is_ip'](name) -%}
-        {%- set entry = "IP:" + name -%}
-      {%- else -%}
-        {%- set entry = "DNS:" + name -%}
-      {%- endif -%}
+    {%- if name and name|string|length > 0 -%}
+      {%- set s = name|string -%}
+      {%- set entry = ("IP:" + s) if (s.replace('.', '').isdigit() or ':' in s) else ("DNS:" + s) -%}
       {%- if entry not in altNames -%}
         {%- do altNames.append(entry) -%}
       {%- endif -%}
@@ -27,56 +21,31 @@
   {{ ", ".join(altNames) }}
 {%- endmacro %}
 
-#####################################################################
-
-# a list of alternative names for a kubernetes master
 {% macro alt_master_names(lst=[]) -%}
-  {%- set names_lst = ["kubernetes",
-                       "kubernetes.default",
-                       "kubernetes.default.svc",
-                       "kubernetes.default.svc.cluster",
-                       "kubernetes.default.svc.cluster.local",
-                       "kubernetes.svc.cluster.local",
-                       "server.kubernetes.local",
-                       "api-server.kubernetes.local",
-                       "localhost",
-                       "api",
-                       "api." + pillar['internal_infra_domain'],
-                       salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:external_fqdn'),
-                       salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:cluster_ip'),
-                       salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:extra_ips', '127.0.0.1'),
-                       salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:PUBLIC_ADDRESS')] +
-                       salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:extra_names', []) +
-                       lst -%}
-  {#- add all cluster node IPs from Salt mine -#}
-  {% for server, addr in salt['mine.get']('P@roles:(kube-master|kube-minion|etcd)', 'network.ip_addrs', tgt_type='compound').items() -%}
-    {%- if addr -%}
-      {%- do names_lst.append(addr[0]) -%}
-    {%- endif -%}
-  {% endfor %}
-  {%- if salt.caasp_pillar.get('kubernetes:lookup:kubelet:dns:domain') -%}
-    {%- do names_lst.append("kubernetes.default.svc." + salt.caasp_pillar.get('kubernetes:lookup:kubelet:dns:domain')) -%}
-  {%- endif -%}
+  {%- set names_lst = [
+    "kubernetes", "kubernetes.default", "kubernetes.default.svc",
+    "kubernetes.default.svc.cluster", "kubernetes.default.svc.cluster.local",
+    "kubernetes.svc.cluster.local", "server.kubernetes.local", "api-server.kubernetes.local",
+    "localhost", "api", "api." + pillar['internal_infra_domain'],
+    salt['pillar.get']('kubernetes:lookup:kube-apiserver:external_fqdn', ''),
+    salt['pillar.get']('kubernetes:lookup:kube-apiserver:cluster_ip', ''),
+    salt['pillar.get']('kubernetes:lookup:kube-apiserver:extra_ips', '127.0.0.1'),
+    salt['pillar.get']('kubernetes:lookup:kube-apiserver:PUBLIC_ADDRESS', '')
+  ] + salt['pillar.get']('kubernetes:lookup:kube-apiserver:extra_names', []) + lst -%}
+  {%- for _, addr in salt['mine.get']('P@roles:(kube-master|kube-minion|etcd)', 'network.ip_addrs', tgt_type='compound').items() -%}
+    {%- if addr %}{% do names_lst.append(addr[0]) %}{% endif -%}
+  {%- endfor -%}
+  {%- set dns_dom = salt['pillar.get']('kubernetes:lookup:kubelet:dns:domain', '') -%}
+  {%- if dns_dom %}{% do names_lst.append("kubernetes.default.svc." + dns_dom) %}{% endif -%}
   {{ alt_names(names_lst) }}
 {%- endmacro %}
 
-#####################################################################
-
 {% macro certs(name, crt, key, cn='', o='', extra_alt_names=None, mode='0640', signing_policy='kube_node') -%}
-
 {%- if extra_alt_names == None -%}
-  {#- calculate automatically the altNames depending on the role -#}
-  {%- if ( "kube-master" in salt['grains.get']('roles', []) ) or ("etcd" in salt['grains.get']('roles', [])) -%}
-    {%- set extra_alt_names = alt_master_names() -%}
-  {%- else -%}
-    {%- set extra_alt_names = alt_names() -%}
-  {%- endif -%}
+  {%- set roles = salt['grains.get']('roles', []) -%}
+  {%- set extra_alt_names = alt_master_names() if ('kube-master' in roles or 'etcd' in roles) else alt_names() -%}
 {%- endif -%}
-
-{%- set ca_minions = salt['mine.get']('roles:ca', 'ca.crt', tgt_type='grain').keys() | list -%}
-{%- if not ca_minions -%}
-  {%- set ca_minions = salt['mine.get']('roles:ca', 'network.ip_addrs', tgt_type='grain').keys() | list -%}
-{%- endif -%}
+{%- set ca_minions = salt['mine.get']('roles:ca', 'ca.crt', tgt_type='grain').keys() | list or salt['mine.get']('roles:ca', 'network.ip_addrs', tgt_type='grain').keys() | list -%}
 {%- set ca_server = ca_minions | first if ca_minions else 'salt' -%}
 {%- set subj = pillar['certificate_information']['subject_properties'] -%}
 
@@ -92,39 +61,21 @@
       - file: /etc/pki
 
 {{ crt }}:
-  caasp_retriable.retry:
-    - target: x509.certificate_managed
+  x509.certificate_managed:
     - ca_server: {{ ca_server }}
     - signing_policy: {{ signing_policy }}
     - private_key: {{ key }}
-  {%- if cn %}
-    - CN: {{ cn|yaml_dquote }}
-  {%- else %}
-    - CN: {{ ("system:" + name)|yaml_dquote }}
-  {%- endif %}
-  {%- if subj.get('C') %}
-    - C: {{ subj['C']|yaml_dquote }}
-  {%- endif %}
-  {%- if subj.get('L') %}
-    - L: {{ subj['L']|yaml_dquote }}
-  {%- endif %}
-  {%- if o %}
-    - O: {{ o|yaml_dquote }}
-  {%- else %}
-    - O: {{ ("system:" + name)|yaml_dquote }}
-  {%- endif %}
-  {%- if subj.get('OU') %}
-    - OU: {{ subj['OU']|yaml_dquote }}
-  {%- endif %}
-  {%- if subj.get('ST') %}
-    - ST: {{ subj['ST']|yaml_dquote }}
-  {%- endif %}
+    - CN: {{ (cn or ("system:" + name)) | yaml_dquote }}
+    - O: {{ (o or ("system:" + name)) | yaml_dquote }}
+{%- for field in ('C', 'L', 'OU', 'ST') if subj.get(field) %}
+    - {{ field }}: {{ subj[field] | yaml_dquote }}
+{%- endfor %}
     - basicConstraints: "critical, CA:false"
     - keyUsage: "critical, digitalSignature, keyEncipherment"
     - extendedKeyUsage: "serverAuth, clientAuth"
-  {%- if extra_alt_names %}
-    - subjectAltName: {{ extra_alt_names|yaml_dquote }}
-  {%- endif %}
+{%- if extra_alt_names %}
+    - subjectAltName: {{ extra_alt_names | yaml_dquote }}
+{%- endif %}
     - days_valid: {{ pillar['certificate_information']['days_valid']['certificate'] }}
     - days_remaining: {{ pillar['certificate_information']['days_remaining']['certificate'] }}
     - backup: True
@@ -133,24 +84,8 @@
     - mode: '0644'
     - retry:
         attempts: 5
+        interval: 2
     - require:
       - sls: cert.require
       - x509: {{ key }}
-
-{{ crt }}-bundle:
-  file.managed:
-    - name: /etc/pki/private/{{ name }}-bundle.pem
-    - source: salt://cert/cert-bundle.jinja
-    - template: jinja
-    - user: root
-    - group: root
-    - mode: '0600'
-    - makedirs: True
-    - context:
-        certificate: {{ crt }}
-        key:         {{ key }}
-    - onchanges:
-        - caasp_retriable: {{ crt }}
-        - x509: {{ key }}
-
 {%- endmacro %}

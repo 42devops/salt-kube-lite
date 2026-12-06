@@ -1,17 +1,8 @@
-# Bare-metal 3-node converged cluster inventory (no external load balancer required).
-# Copy to inventory/cluster.yaml, replace IPs and SSH settings, then run:
-#   make deploy INVENTORY=inventory/cluster.yaml
-
+# Bare-metal 3-node converged cluster inventory (copy to inventory/cluster.yaml, then run `make deploy`).
 env: prod
 arch: amd64
 salt_version: "3008"
-
-ssh:
-  user: ubuntu
-  port: 22
-  key: ~/.ssh/id_ed25519
-  become: true
-
+ssh: {user: ubuntu, port: 22, key: ~/.ssh/id_ed25519, become: true}
 network:
   mine_subnet_cidr: 10.0.10.0/24
   api_vip: 10.0.10.10
@@ -24,44 +15,10 @@ network:
   cni_plugin: bridge
   cilium_kpr: false
   kube_proxy_mode: ipvs
-
-ntp_servers:
-  - 0.pool.ntp.org
-  - 1.pool.ntp.org
-  - 2.pool.ntp.org
-  - 3.pool.ntp.org
-
-etcd:
-  backup_s3_uri: ""
-  backup_retention_days: 14
-
+ntp_servers: [0.pool.ntp.org, 1.pool.ntp.org, 2.pool.ntp.org, 3.pool.ntp.org]
+etcd: {backup_s3_uri: "", backup_retention_days: 14}
 private_registry: ""
-
 nodes:
-  - name: salt
-    ip: 10.0.10.10
-    ssh_host: 10.0.10.10
-    netiface: ""
-    roles:
-      - salt
-      - ca
-      - kube-master
-      - etcd
-
-  - name: worker01
-    ip: 10.0.10.21
-    ssh_host: 10.0.10.21
-    netiface: ""
-    pod_cidr: 10.200.0.0/24
-    roles:
-      - kube-minion
-      - etcd
-
-  - name: worker02
-    ip: 10.0.10.22
-    ssh_host: 10.0.10.22
-    netiface: ""
-    pod_cidr: 10.200.1.0/24
-    roles:
-      - kube-minion
-      - etcd
+  - {name: salt, ip: 10.0.10.10, ssh_host: 10.0.10.10, netiface: "", roles: [salt, ca, kube-master, etcd]}
+  - {name: worker01, ip: 10.0.10.21, ssh_host: 10.0.10.21, netiface: "", pod_cidr: 10.200.0.0/24, roles: [kube-minion, etcd]}
+  - {name: worker02, ip: 10.0.10.22, ssh_host: 10.0.10.22, netiface: "", pod_cidr: 10.200.1.0/24, roles: [kube-minion, etcd]}

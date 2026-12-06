@@ -1,49 +1,32 @@
-{%- set provider = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:encryption_provider', 'aesgcm') -%}
-{%- set pillar_keys = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:encryption_keys', []) -%}
-{%- set pillar_single = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:encryption_key', '') -%}
-{%- set legacy_aescbc = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:legacy_aescbc_keys', []) -%}
-{%- set keys = [] -%}
-{%- if pillar_keys -%}
-  {%- for k in pillar_keys -%}
-    {%- do keys.append(k) -%}
-  {%- endfor -%}
-{%- elif pillar_single -%}
-  {%- do keys.append({'name': 'key1', 'secret': pillar_single}) -%}
-{%- else -%}
-  {%- set mine_vals = salt['mine.get']('roles:ca', 'encryption.key', tgt_type='grain').values() | list -%}
-  {%- set raw_block = (mine_vals[0] | trim) if (mine_vals and mine_vals[0]) else '' -%}
-  {%- for raw_line in raw_block.splitlines() -%}
-    {%- set line = raw_line | trim -%}
-    {%- if line -%}
-      {%- if ':' in line -%}
-        {%- set parts = line.split(':', 1) -%}
-        {%- do keys.append({'name': parts[0] | trim, 'secret': parts[1] | trim}) -%}
-      {%- else -%}
-        {%- do keys.append({'name': 'key' ~ loop.index, 'secret': line}) -%}
-      {%- endif -%}
-    {%- endif -%}
+{%- set provider = salt['pillar.get']('kubernetes:lookup:kube-apiserver:encryption_provider', 'aesgcm') -%}
+{%- set keys = salt['pillar.get']('kubernetes:lookup:kube-apiserver:encryption_keys', []) | list -%}
+{%- set single = salt['pillar.get']('kubernetes:lookup:kube-apiserver:encryption_key', '') -%}
+{%- set legacy = salt['pillar.get']('kubernetes:lookup:kube-apiserver:legacy_aescbc_keys', []) -%}
+{%- if not keys and single %}{% do keys.append({'name': 'key1', 'secret': single}) %}{% endif -%}
+{%- if not keys -%}
+  {%- set vals = salt['mine.get']('roles:ca', 'encryption.key', tgt_type='grain').values() | list -%}
+  {%- for raw in ((vals[0] | trim) if (vals and vals[0]) else '').splitlines() if raw | trim -%}
+    {%- set line = raw | trim -%}
+    {%- do keys.append({'name': line.split(':', 1)[0] | trim, 'secret': line.split(':', 1)[1] | trim} if ':' in line else {'name': 'key' ~ loop.index, 'secret': line}) -%}
   {%- endfor -%}
 {%- endif -%}
 kind: EncryptionConfiguration
 apiVersion: apiserver.config.k8s.io/v1
 resources:
-  - resources:
-      - secrets
+  - resources: [secrets]
     providers:
 {%- if keys %}
       - {{ provider }}:
           keys:
 {%- for k in keys %}
-            - name: {{ k['name'] }}
-              secret: {{ k['secret'] }}
+            - {name: {{ k['name'] }}, secret: {{ k['secret'] }}}
 {%- endfor %}
 {%- endif %}
-{%- if legacy_aescbc %}
+{%- if legacy %}
       - aescbc:
           keys:
-{%- for k in legacy_aescbc %}
-            - name: {{ k['name'] }}
-              secret: {{ k['secret'] }}
+{%- for k in legacy %}
+            - {name: {{ k['name'] }}, secret: {{ k['secret'] }}}
 {%- endfor %}
 {%- endif %}
       - identity: {}

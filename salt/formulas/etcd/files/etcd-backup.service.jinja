@@ -1,8 +1,0 @@
-[Unit]
-Description=Local etcd snapshot backup and verification
-After=etcd.service
-Requires=etcd.service
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/bin/etcd-backup.sh

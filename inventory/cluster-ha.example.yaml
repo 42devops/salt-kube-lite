@@ -1,17 +1,8 @@
-# Bare-metal 6-node dedicated HA production inventory:
-# 1 dedicated Salt/CA bastion + 3 control-plane/etcd masters + 2+ worker nodes.
-# Works with lb_mode: local (zero external LB) or lb_mode: external (Keepalived/HAProxy/F5 VIP).
-
+# Bare-metal 6-node dedicated HA cluster inventory (1 Salt/CA bastion + 3 masters/etcd + 2+ workers).
 env: prod
 arch: amd64
 salt_version: "3008"
-
-ssh:
-  user: root
-  port: 22
-  key: ~/.ssh/id_ed25519
-  become: false
-
+ssh: {user: root, port: 22, key: ~/.ssh/id_ed25519, become: false}
 network:
   mine_subnet_cidr: 10.20.0.0/24
   api_vip: 10.20.0.100
@@ -24,54 +15,13 @@ network:
   cni_plugin: cilium
   cilium_kpr: true
   kube_proxy_mode: ipvs
-
-ntp_servers:
-  - ntp1.internal.example.com
-  - ntp2.internal.example.com
-
-etcd:
-  backup_s3_uri: s3://prod-k8s-etcd-backups/cluster
-  backup_retention_days: 30
-
+ntp_servers: [ntp1.internal.example.com, ntp2.internal.example.com]
+etcd: {backup_s3_uri: s3://prod-k8s-etcd-backups/cluster, backup_retention_days: 30}
 private_registry: ""
-
 nodes:
-  - name: salt-ca
-    ip: 10.20.0.10
-    ssh_host: 10.20.0.10
-    roles:
-      - salt
-      - ca
-
-  - name: master01
-    ip: 10.20.0.11
-    ssh_host: 10.20.0.11
-    roles:
-      - kube-master
-      - etcd
-
-  - name: master02
-    ip: 10.20.0.12
-    ssh_host: 10.20.0.12
-    roles:
-      - kube-master
-      - etcd
-
-  - name: master03
-    ip: 10.20.0.13
-    ssh_host: 10.20.0.13
-    roles:
-      - kube-master
-      - etcd
-
-  - name: worker01
-    ip: 10.20.0.21
-    ssh_host: 10.20.0.21
-    roles:
-      - kube-minion
-
-  - name: worker02
-    ip: 10.20.0.22
-    ssh_host: 10.20.0.22
-    roles:
-      - kube-minion
+  - {name: salt-ca, ip: 10.20.0.10, ssh_host: 10.20.0.10, roles: [salt, ca]}
+  - {name: master01, ip: 10.20.0.11, ssh_host: 10.20.0.11, roles: [kube-master, etcd]}
+  - {name: master02, ip: 10.20.0.12, ssh_host: 10.20.0.12, roles: [kube-master, etcd]}
+  - {name: master03, ip: 10.20.0.13, ssh_host: 10.20.0.13, roles: [kube-master, etcd]}
+  - {name: worker01, ip: 10.20.0.21, ssh_host: 10.20.0.21, roles: [kube-minion]}
+  - {name: worker02, ip: 10.20.0.22, ssh_host: 10.20.0.22, roles: [kube-minion]}

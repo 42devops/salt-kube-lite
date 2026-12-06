@@ -1,163 +1,19 @@
-# Day-2 online zero-downtime Kubernetes Secret encryption key rotation (aesgcm)
-# Procedure:
-#   1. Backup etcd before rotating keys.
-#   2. Prepend a newly generated 32-byte key on roles:ca (keeping the previous key second) and sync Mine.
-#   3. Roll kube-apiserver serially (batch: 1) with both [new, old] keys active.
-#   4. Re-encrypt all Secrets in all namespaces so etcd stores them under the new key.
-#   5. Retire the old key on roles:ca, sync Mine, and roll kube-apiserver serially with only the new key.
-#   6. Verify all Secrets remain readable under the new key alone.
-#
-# Usage:
-#   salt-run state.orchestrate orch.rotate-encryption-key saltenv=prod
-
+{% from '_macros/kubectl.jinja' import orch_state, orch_fn, etcd_health_gate with context %}
 {%- set env = saltenv | default(pillar.get('saltenv', 'local')) -%}
 {%- set masters = salt['saltutil.runner']('mine.get', tgt='roles:kube-master', fun='network.ip_addrs', tgt_type='grain') or {} -%}
-{%- set primary_master = (masters.keys() | list | sort)[0] if masters else 'salt' -%}
-{%- set kubeconfig = '/var/lib/kubernetes/admin.kubeconfig' %}
+{%- set pm = (masters.keys() | list | sort)[0] if masters else 'salt' -%}
+{%- set kc = '/var/lib/kubernetes/admin.kubeconfig' -%}
+{%- set bash = {'shell': '/bin/bash'} -%}
+{%- set prepend_cmd = 'set -euo pipefail; umask 077; kf=/etc/pki/encryption-key; nn="key-$(date -u +%Y%m%dT%H%M%SZ)"; nb="$(head -c 32 /dev/urandom | base64 -w 0)"; ol=""; if [ -s "$kf" ]; then f="$(head -n 1 "$kf" | tr -d "\\r\\n")"; case "$f" in *:*) ol="$f" ;; *) ol="key1:$f" ;; esac; fi; { printf "%s:%s\\n" "$nn" "$nb"; [ -n "$ol" ] && printf "%s\\n" "$ol"; } > "$kf.tmp" && chmod 0400 "$kf.tmp" && mv -f "$kf.tmp" "$kf" && echo "Activated dual-key rotation with $nn"' -%}
+{%- set retire_cmd = 'set -euo pipefail; umask 077; head -n 1 /etc/pki/encryption-key > /etc/pki/encryption-key.tmp && chmod 0400 /etc/pki/encryption-key.tmp && mv -f /etc/pki/encryption-key.tmp /etc/pki/encryption-key && echo "Retired old key; active: $(cut -d: -f1 /etc/pki/encryption-key)"' -%}
 
-pre-rotate-enc-etcd-health:
-  salt.function:
-    - tgt: 'roles:etcd'
-    - tgt_type: grain
-    - name: cmd.shell
-    - saltenv: {{ env }}
-    - timeout: 60
-    - kwarg:
-        shell: /bin/bash
-    - arg:
-      - 'set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; set -a && . /etc/sysconfig/etcdctl && set +a && etcdctl endpoint health'
-
-rotate-enc-backup-etcd:
-  salt.function:
-    - tgt: 'roles:etcd'
-    - tgt_type: grain
-    - name: cmd.shell
-    - saltenv: {{ env }}
-    - batch: 1
-    - timeout: 120
-    - arg:
-      - 'systemctl start etcd-backup.service'
-    - require:
-      - salt: pre-rotate-enc-etcd-health
-
-rotate-enc-prepend-new-key:
-  salt.function:
-    - tgt: 'roles:ca'
-    - tgt_type: grain
-    - name: cmd.shell
-    - saltenv: {{ env }}
-    - kwarg:
-        shell: /bin/bash
-    - arg:
-      - |
-        set -euo pipefail
-        umask 077
-        keyfile=/etc/pki/encryption-key
-        new_name="key-$(date -u +%Y%m%dT%H%M%SZ)"
-        new_b64="$(head -c 32 /dev/urandom | base64 -w 0)"
-        old_line=""
-        if [ -s "${keyfile}" ]; then
-          first="$(head -n 1 "${keyfile}" | tr -d '\r\n')"
-          case "${first}" in
-            *:*) old_line="${first}" ;;
-            *)   old_line="key1:${first}" ;;
-          esac
-        fi
-        {
-          printf '%s:%s\n' "${new_name}" "${new_b64}"
-          [ -n "${old_line}" ] && printf '%s\n' "${old_line}"
-        } > "${keyfile}.tmp"
-        chmod 0400 "${keyfile}.tmp"
-        mv -f "${keyfile}.tmp" "${keyfile}"
-        echo "Activated dual-key rotation with primary key ${new_name}"
-    - require:
-      - salt: rotate-enc-backup-etcd
-
-rotate-enc-sync-mine-dual:
-  salt.function:
-    - tgt: 'roles:ca'
-    - tgt_type: grain
-    - name: mine.update
-    - saltenv: {{ env }}
-    - require:
-      - salt: rotate-enc-prepend-new-key
-
-rotate-enc-roll-apiserver-dual:
-  salt.state:
-    - tgt: 'roles:kube-master'
-    - tgt_type: grain
-    - saltenv: {{ env }}
-    - batch: 1
-    - queue: True
-    - timeout: 300
-    - sls:
-      - kube-apiserver
-    - require:
-      - salt: rotate-enc-sync-mine-dual
-
-rotate-enc-reencrypt-secrets:
-  salt.function:
-    - tgt: {{ primary_master }}
-    - name: cmd.shell
-    - saltenv: {{ env }}
-    - timeout: 300
-    - kwarg:
-        shell: /bin/bash
-    - arg:
-      - 'set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; kubectl --kubeconfig={{ kubeconfig }} get secrets --all-namespaces -o json | kubectl --kubeconfig={{ kubeconfig }} replace -f -'
-    - require:
-      - salt: rotate-enc-roll-apiserver-dual
-
-rotate-enc-retire-old-key:
-  salt.function:
-    - tgt: 'roles:ca'
-    - tgt_type: grain
-    - name: cmd.shell
-    - saltenv: {{ env }}
-    - kwarg:
-        shell: /bin/bash
-    - arg:
-      - |
-        set -euo pipefail
-        umask 077
-        keyfile=/etc/pki/encryption-key
-        head -n 1 "${keyfile}" > "${keyfile}.tmp"
-        chmod 0400 "${keyfile}.tmp"
-        mv -f "${keyfile}.tmp" "${keyfile}"
-        echo "Retired old encryption key; active key: $(cut -d: -f1 "${keyfile}")"
-    - require:
-      - salt: rotate-enc-reencrypt-secrets
-
-rotate-enc-sync-mine-final:
-  salt.function:
-    - tgt: 'roles:ca'
-    - tgt_type: grain
-    - name: mine.update
-    - saltenv: {{ env }}
-    - require:
-      - salt: rotate-enc-retire-old-key
-
-rotate-enc-roll-apiserver-final:
-  salt.state:
-    - tgt: 'roles:kube-master'
-    - tgt_type: grain
-    - saltenv: {{ env }}
-    - batch: 1
-    - queue: True
-    - timeout: 300
-    - sls:
-      - kube-apiserver
-    - require:
-      - salt: rotate-enc-sync-mine-final
-
-rotate-enc-verify-secrets:
-  salt.function:
-    - tgt: {{ primary_master }}
-    - name: cmd.shell
-    - saltenv: {{ env }}
-    - kwarg:
-        shell: /bin/bash
-    - arg:
-      - 'set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; count=$(kubectl --kubeconfig={{ kubeconfig }} get secrets --all-namespaces --no-headers | wc -l); echo "Verified ${count} secrets readable after encryption key rotation"'
-    - require:
-      - salt: rotate-enc-roll-apiserver-final
+{{ etcd_health_gate('pre-rotate-enc-etcd-health', env) }}
+{{ orch_fn('rotate-enc-backup-etcd', 'roles:etcd', 'cmd.shell', env, tgt_type='grain', batch=1, timeout=120, arg=['systemctl start etcd-backup.service'], req='pre-rotate-enc-etcd-health') }}
+{{ orch_fn('rotate-enc-prepend-new-key', 'roles:ca', 'cmd.shell', env, tgt_type='grain', kwarg=bash, arg=[prepend_cmd], req='rotate-enc-backup-etcd') }}
+{{ orch_fn('rotate-enc-sync-mine-dual', 'roles:ca', 'mine.update', env, tgt_type='grain', req='rotate-enc-prepend-new-key') }}
+{{ orch_state('rotate-enc-roll-apiserver-dual', 'roles:kube-master', ['kube-apiserver'], env, tgt_type='grain', batch=1, timeout=300, req='rotate-enc-sync-mine-dual') }}
+{{ orch_fn('rotate-enc-reencrypt-secrets', pm, 'cmd.shell', env, timeout=300, kwarg=bash, arg=['set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; kubectl --kubeconfig=' ~ kc ~ ' get secrets --all-namespaces -o json | kubectl --kubeconfig=' ~ kc ~ ' replace -f -'], req='rotate-enc-roll-apiserver-dual') }}
+{{ orch_fn('rotate-enc-retire-old-key', 'roles:ca', 'cmd.shell', env, tgt_type='grain', kwarg=bash, arg=[retire_cmd], req='rotate-enc-reencrypt-secrets') }}
+{{ orch_fn('rotate-enc-sync-mine-final', 'roles:ca', 'mine.update', env, tgt_type='grain', req='rotate-enc-retire-old-key') }}
+{{ orch_state('rotate-enc-roll-apiserver-final', 'roles:kube-master', ['kube-apiserver'], env, tgt_type='grain', batch=1, timeout=300, req='rotate-enc-sync-mine-final') }}
+{{ orch_fn('rotate-enc-verify-secrets', pm, 'cmd.shell', env, kwarg=bash, arg=['set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; count=$(kubectl --kubeconfig=' ~ kc ~ ' get secrets --all-namespaces --no-headers | wc -l); echo "Verified ${count} secrets readable after encryption key rotation"'], req='rotate-enc-roll-apiserver-final') }}

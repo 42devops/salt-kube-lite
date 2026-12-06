@@ -1,3 +1,0 @@
-# Managed by Salt (formulas/salt/master.sls). Do not edit by hand.
-{%- set master_cfg = salt['pillar.get']('salt:master', {}) %}
-{{ master_cfg | yaml(False) }}

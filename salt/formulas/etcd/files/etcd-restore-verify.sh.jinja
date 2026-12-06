@@ -1,24 +1,11 @@
 #!/usr/bin/env bash
-# Managed by SaltStack (salt-kube-lite) - non-destructive etcd snapshot restore drill
 set -euo pipefail
-
-BACKUP_DIR="{{ salt.caasp_pillar.get('etcd:backup_dir', '/var/backups/etcd') }}"
+BACKUP_DIR="{{ salt['pillar.get']('etcd:backup_dir', '/var/backups/etcd') }}"
 SNAP_FILE="${1:-$(ls -1t "${BACKUP_DIR}"/snapshot-*.db 2>/dev/null | head -n1 || true)}"
-
-if [ -z "${SNAP_FILE}" ] || [ ! -f "${SNAP_FILE}" ]; then
-  echo "FAIL: no etcd snapshot found in ${BACKUP_DIR}" >&2
-  exit 1
-fi
-
-TMP_DIR="$(mktemp -d /tmp/etcd-restore-verify.XXXXXX)"
-trap 'rm -rf "${TMP_DIR}"' EXIT
-
+[ -n "${SNAP_FILE}" ] && [ -f "${SNAP_FILE}" ] || { echo "FAIL: no etcd snapshot found in ${BACKUP_DIR}" >&2; exit 1; }
+TMP_DIR="$(mktemp -d /tmp/etcd-restore-verify.XXXXXX)"; trap 'rm -rf "${TMP_DIR}"' EXIT
 /usr/local/bin/etcdctl --write-out=table snapshot status "${SNAP_FILE}"
-/usr/local/bin/etcdctl snapshot restore "${SNAP_FILE}" \
-  --data-dir="${TMP_DIR}/data" \
-  --name=restore-verify \
-  --initial-cluster="restore-verify=https://127.0.0.1:2380" \
-  --initial-advertise-peer-urls="https://127.0.0.1:2380"
-
+/usr/local/bin/etcdctl snapshot restore "${SNAP_FILE}" --data-dir="${TMP_DIR}/data" --name=restore-verify \
+  --initial-cluster="restore-verify=https://127.0.0.1:2380" --initial-advertise-peer-urls="https://127.0.0.1:2380"
 test -s "${TMP_DIR}/data/member/snap/db"
 echo "PASS: etcd snapshot restore verified from ${SNAP_FILE}"

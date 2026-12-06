@@ -1,117 +1,18 @@
-# Day-2 certificate renewal and rolling rotation orchestration
-# Renews any leaf certificate within `certificate_information:days_remaining` (default 90d),
-# or forces immediate rotation when invoked with `pillar='{"force": true}'`.
-#
-# Usage:
-#   salt-run state.orchestrate orch.rotate-certs saltenv=local
-#   salt-run state.orchestrate orch.rotate-certs saltenv=local pillar='{"force": true}'
-
+{% from '_macros/kubectl.jinja' import orch_state, orch_fn, etcd_health_gate with context %}
 {%- set env = saltenv | default(pillar.get('saltenv', 'local')) -%}
-{%- set force_rotate = pillar.get('force', False) -%}
+{%- set force = pillar.get('force', False) -%}
 {%- set masters = salt['saltutil.runner']('mine.get', tgt='roles:kube-master', fun='network.ip_addrs', tgt_type='grain') or {} -%}
-{%- set primary_master = (masters.keys() | list | sort)[0] if masters else 'salt' -%}
-{%- set kubeconfig = '/var/lib/kubernetes/admin.kubeconfig' %}
+{%- set pm = (masters.keys() | list | sort)[0] if masters else 'salt' -%}
+{%- set kc = '/var/lib/kubernetes/admin.kubeconfig' -%}
+{%- set bash = {'shell': '/bin/bash'} -%}
 
-pre-rotate-etcd-health:
-  salt.function:
-    - tgt: 'roles:etcd'
-    - tgt_type: grain
-    - name: cmd.shell
-    - saltenv: {{ env }}
-    - timeout: 60
-    - kwarg:
-        shell: /bin/bash
-    - arg:
-      - 'set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; set -a && . /etc/sysconfig/etcdctl && set +a && etcdctl endpoint health'
-
-rotate-sync-mine:
-  salt.function:
-    - tgt: 'roles:ca'
-    - tgt_type: grain
-    - name: mine.update
-    - saltenv: {{ env }}
-    - require:
-      - salt: pre-rotate-etcd-health
-
-{% if force_rotate %}
-force-clear-leaf-certs:
-  salt.function:
-    - tgt: 'roles:(etcd|kube-master|kube-minion)'
-    - tgt_type: grain_pcre
-    - name: cmd.shell
-    - saltenv: {{ env }}
-    - arg:
-      - 'rm -f /etc/pki/minion.crt /etc/pki/kube-apiserver.crt /etc/pki/kube-controller-manager.crt /etc/pki/kube-scheduler.crt /etc/pki/kubectl-client-cert.crt /etc/pki/kubelet.crt /etc/pki/kube-proxy.crt'
-    - require:
-      - salt: rotate-sync-mine
+{{ etcd_health_gate('pre-rotate-etcd-health', env) }}
+{{ orch_fn('rotate-sync-mine', 'roles:ca', 'mine.update', env, tgt_type='grain', req='pre-rotate-etcd-health') }}
+{% if force %}
+{{ orch_fn('force-clear-leaf-certs', 'roles:(etcd|kube-master|kube-minion)', 'cmd.shell', env, tgt_type='grain_pcre', arg=['rm -f /etc/pki/minion.crt /etc/pki/kube-apiserver.crt /etc/pki/kube-controller-manager.crt /etc/pki/kube-scheduler.crt /etc/pki/kubectl-client-cert.crt /etc/pki/kubelet.crt /etc/pki/kube-proxy.crt'], req='rotate-sync-mine') }}
 {% endif %}
-
-rotate-node-certs:
-  salt.state:
-    - tgt: 'roles:(etcd|kube-master|kube-minion)'
-    - tgt_type: grain_pcre
-    - saltenv: {{ env }}
-    - batch: 1
-    - queue: True
-    - sls:
-      - caserver.ca-cert
-      - cert
-    - require:
-      - salt: {{ 'force-clear-leaf-certs' if force_rotate else 'rotate-sync-mine' }}
-
-rotate-etcd-reload:
-  salt.function:
-    - tgt: 'roles:etcd'
-    - tgt_type: grain
-    - name: cmd.shell
-    - saltenv: {{ env }}
-    - batch: 1
-    - timeout: 120
-    - kwarg:
-        shell: /bin/bash
-    - arg:
-      - 'set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; systemctl restart etcd && set -a && . /etc/sysconfig/etcdctl && set +a && etcdctl endpoint health'
-    - require:
-      - salt: rotate-node-certs
-
-rotate-control-plane-certs:
-  salt.state:
-    - tgt: 'roles:kube-master'
-    - tgt_type: grain
-    - saltenv: {{ env }}
-    - batch: 1
-    - queue: True
-    - timeout: 300
-    - sls:
-      - kube-apiserver
-      - kube-controller-manager
-      - kube-scheduler
-      - kube-config
-    - require:
-      - salt: rotate-etcd-reload
-
-rotate-worker-certs:
-  salt.state:
-    - tgt: 'roles:kube-minion'
-    - tgt_type: grain
-    - saltenv: {{ env }}
-    - batch: 1
-    - queue: True
-    - timeout: 300
-    - sls:
-      - kubelet
-      - kube-proxy
-    - require:
-      - salt: rotate-control-plane-certs
-
-verify-post-rotation-health:
-  salt.function:
-    - tgt: {{ primary_master }}
-    - name: cmd.shell
-    - saltenv: {{ env }}
-    - kwarg:
-        shell: /bin/bash
-    - arg:
-      - 'set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; kubectl --kubeconfig={{ kubeconfig }} get nodes -o wide && kubectl --kubeconfig={{ kubeconfig }} -n kube-system rollout status deployment/coredns --timeout=120s'
-    - require:
-      - salt: rotate-worker-certs
+{{ orch_state('rotate-node-certs', 'roles:(etcd|kube-master|kube-minion)', ['caserver.ca-cert', 'cert'], env, tgt_type='grain_pcre', batch=1, req='force-clear-leaf-certs' if force else 'rotate-sync-mine') }}
+{{ orch_fn('rotate-etcd-reload', 'roles:etcd', 'cmd.shell', env, tgt_type='grain', batch=1, timeout=120, kwarg=bash, arg=['set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; systemctl restart etcd && set -a && . /etc/sysconfig/etcdctl && set +a && etcdctl endpoint health'], req='rotate-node-certs') }}
+{{ orch_state('rotate-control-plane-certs', 'roles:kube-master', ['kube-apiserver', 'kube-controller-manager', 'kube-scheduler', 'kube-config'], env, tgt_type='grain', batch=1, timeout=300, req='rotate-etcd-reload') }}
+{{ orch_state('rotate-worker-certs', 'roles:kube-minion', ['kubelet', 'kube-proxy'], env, tgt_type='grain', batch=1, timeout=300, req='rotate-control-plane-certs') }}
+{{ orch_fn('verify-post-rotation-health', pm, 'cmd.shell', env, kwarg=bash, arg=['set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; kubectl --kubeconfig=' ~ kc ~ ' get nodes -o wide && kubectl --kubeconfig=' ~ kc ~ ' -n kube-system rollout status deployment/coredns --timeout=120s'], req='rotate-worker-certs') }}

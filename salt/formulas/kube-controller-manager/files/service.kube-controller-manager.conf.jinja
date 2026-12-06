@@ -1,6 +1,6 @@
-{%- set service_cluster_ip_range = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:services_cidr', '10.96.0.0/16') -%}
-{%- set cluster_cidr = salt.caasp_pillar.get('kubernetes:lookup:kube-controller-manager:cluster_cidr', '10.200.0.0/16') -%}
-{%- set bind_address = salt.caasp_pillar.get('kubernetes:lookup:kube-controller-manager:bind_address', '127.0.0.1') -%}
+{%- set service_cluster_ip_range = salt['pillar.get']('kubernetes:lookup:kube-apiserver:services_cidr', '10.96.0.0/16') -%}
+{%- set cluster_cidr = salt['pillar.get']('kubernetes:lookup:kube-controller-manager:cluster_cidr', '10.200.0.0/16') -%}
+{%- set bind_address = salt['pillar.get']('kubernetes:lookup:kube-controller-manager:bind_address', '127.0.0.1') -%}
 [Unit]
 Description=Kubernetes Controller Manager
 Documentation=https://github.com/kubernetes/kubernetes

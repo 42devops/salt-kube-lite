@@ -1,6 +1,6 @@
-{%- set proxy_mode = salt.caasp_pillar.get('kubernetes:lookup:kube-proxy:mode', 'iptables') -%}
-{%- set strict_arp = salt.caasp_pillar.get('kubernetes:lookup:kube-proxy:ipvs:strict_arp', True) -%}
-{%- set ipvs_scheduler = salt.caasp_pillar.get('kubernetes:lookup:kube-proxy:ipvs:scheduler', 'rr') -%}
+{%- set proxy_mode = salt['pillar.get']('kubernetes:lookup:kube-proxy:mode', 'iptables') -%}
+{%- set strict_arp = salt['pillar.get']('kubernetes:lookup:kube-proxy:ipvs:strict_arp', True) -%}
+{%- set ipvs_scheduler = salt['pillar.get']('kubernetes:lookup:kube-proxy:ipvs:scheduler', 'rr') -%}
 kind: KubeProxyConfiguration
 apiVersion: kubeproxy.config.k8s.io/v1alpha1
 clientConnection:
@@ -15,4 +15,4 @@ ipvs:
   syncPeriod: 30s
 {%- endif %}
 conntrack:
-  maxPerCore: {{ salt.caasp_pillar.get('kubernetes:lookup:kube-proxy:conntrack_max_per_core', 0) }}
+  maxPerCore: {{ salt['pillar.get']('kubernetes:lookup:kube-proxy:conntrack_max_per_core', 0) }}

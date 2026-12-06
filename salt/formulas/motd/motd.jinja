@@ -1,21 +1,21 @@
-{%- set netiface = grains.get('netiface', salt.caasp_pillar.get('hw:netiface', 'eth1')) -%}
+{%- set netiface = grains.get('netiface', salt['pillar.get']('hw:netiface', 'eth1')) -%}
 {%- set this_ip = grains['ip4_interfaces'].get(netiface, ['unknown'])[0] -%}
 {%- set roles = salt['grains.get']('roles', []) -%}
 {%- set nodename = salt['grains.get']('nodename', grains.get('id', 'unknown')) -%}
-{%- set k8s_ver = salt.caasp_pillar.get('kubernetes:lookup:version', 'unknown') -%}
-{%- set etcd_ver = salt.caasp_pillar.get('etcd:version', 'v3.5.36') -%}
-{%- set ctr_ver = salt.caasp_pillar.get('containerd:version', '2.2.10') -%}
-{%- set api_vip = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:PUBLIC_ADDRESS', 'unset') -%}
-{%- set api_fqdn = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:external_fqdn', 'server.kubernetes.local') -%}
-{%- set api_port = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:apiserver_port', '6443') -%}
-{%- set lb_mode = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:lb:mode', 'local') -%}
-{%- set lb_port = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:lb:port', 16443) -%}
-{%- set svc_cidr = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:services_cidr', '10.96.0.0/16') -%}
-{%- set dns_ip = salt.caasp_pillar.get('kubernetes:lookup:kubelet:dns:cluster_ip', '10.96.0.10') -%}
-{%- set pod_pool = salt.caasp_pillar.get('kubernetes:lookup:kube-controller-manager:cluster_cidr', '10.200.0.0/16') -%}
-{%- set cni_plugin = salt.caasp_pillar.get('cni:plugin', 'bridge') -%}
-{%- set proxy_mode = salt.caasp_pillar.get('kubernetes:lookup:kube-proxy:mode', 'iptables') -%}
-{%- set pod_cidrs = salt.caasp_pillar.get('cni:pod_cidrs', {}) -%}
+{%- set k8s_ver = salt['pillar.get']('kubernetes:lookup:version', 'unknown') -%}
+{%- set etcd_ver = salt['pillar.get']('etcd:version', 'v3.5.36') -%}
+{%- set ctr_ver = salt['pillar.get']('containerd:version', '2.2.10') -%}
+{%- set api_vip = salt['pillar.get']('kubernetes:lookup:kube-apiserver:PUBLIC_ADDRESS', 'unset') -%}
+{%- set api_fqdn = salt['pillar.get']('kubernetes:lookup:kube-apiserver:external_fqdn', 'server.kubernetes.local') -%}
+{%- set api_port = salt['pillar.get']('kubernetes:lookup:kube-apiserver:apiserver_port', '6443') -%}
+{%- set lb_mode = salt['pillar.get']('kubernetes:lookup:kube-apiserver:lb:mode', 'local') -%}
+{%- set lb_port = salt['pillar.get']('kubernetes:lookup:kube-apiserver:lb:port', 16443) -%}
+{%- set svc_cidr = salt['pillar.get']('kubernetes:lookup:kube-apiserver:services_cidr', '10.96.0.0/16') -%}
+{%- set dns_ip = salt['pillar.get']('kubernetes:lookup:kubelet:dns:cluster_ip', '10.96.0.10') -%}
+{%- set pod_pool = salt['pillar.get']('kubernetes:lookup:kube-controller-manager:cluster_cidr', '10.200.0.0/16') -%}
+{%- set cni_plugin = salt['pillar.get']('cni:plugin', 'bridge') -%}
+{%- set proxy_mode = salt['pillar.get']('kubernetes:lookup:kube-proxy:mode', 'iptables') -%}
+{%- set pod_cidrs = salt['pillar.get']('cni:pod_cidrs', {}) -%}
 {%- set node_pod_cidr = pod_cidrs.get(nodename, '') -%}
 {%- set salt_master = salt['pillar.get']('salt:minion:master', 'salt') -%}
 {%- set infra_domain = salt['pillar.get']('internal_infra_domain', 'kubernetes.local') -%}
@@ -60,7 +60,6 @@
 {%- endif %}
 {%- if 'kube-master' in roles %}
   Kubectl    : kubectl --kubeconfig=/var/lib/kubernetes/admin.kubeconfig get nodes -o wide
-  Monitoring : /etc/kubernetes/monitoring/{prometheus-scrape,k8s-alerts}.yaml
 {%- endif %}
 {%- if 'etcd' in roles %}
   etcd       : set -a && . /etc/sysconfig/etcdctl && set +a && etcdctl endpoint status -w table

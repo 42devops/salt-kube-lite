@@ -1,13 +1,14 @@
 {%- set cni_plugin = salt['pillar.get']('cni:plugin', 'bridge').lower() -%}
-{%- set netiface = grains.get('netiface', salt.caasp_pillar.get('hw:netiface', 'eth1')) -%}
+{%- set netiface = grains.get('netiface', salt['pillar.get']('hw:netiface', 'eth1')) -%}
 {%- set this_ip = grains['ip4_interfaces'][netiface][0] -%}
-{%- set pod_cidrs = salt['pillar.get']('cni:pod_cidrs', {}) -%}
-{%- set default_subnet = '10.200.' + this_ip.split('.')[-1] + '.0/24' -%}
-{%- set pod_subnet = pod_cidrs.get(grains['nodename'], default_subnet) -%}
+{%- set pod_subnet = salt['pillar.get']('cni:pod_cidrs', {}).get(grains['nodename'], '10.200.' + this_ip.split('.')[-1] + '.0/24') -%}
+{%- set kube_res = salt['pillar.get']('kubernetes:lookup:kubelet:compute-resources:kube', {}) -%}
+{%- set sys_res = salt['pillar.get']('kubernetes:lookup:kubelet:compute-resources:system', {}) -%}
+{%- set evict_hard = salt['pillar.get']('kubernetes:lookup:kubelet:eviction-hard', {}) -%}
 kind: KubeletConfiguration
 apiVersion: kubelet.config.k8s.io/v1beta1
-staticPodPath: "/etc/kubernetes/manifests"
-address: "0.0.0.0"
+staticPodPath: /etc/kubernetes/manifests
+address: 0.0.0.0
 readOnlyPort: 0
 port: {{ pillar['kubernetes']['lookup']['kubelet']['port'] }}
 tlsCertFile: "{{ pillar['ssl']['kubelet_crt'] }}"
@@ -21,86 +22,47 @@ tlsCipherSuites:
   - TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305
   - TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
 authentication:
-  anonymous:
-    enabled: false
-  webhook:
-    enabled: true
-    cacheTTL: 2m0s
-  x509:
-    clientCAFile: "{{ pillar['ssl']['ca_file'] }}"
+  anonymous: {enabled: false}
+  webhook: {enabled: true, cacheTTL: 2m0s}
+  x509: {clientCAFile: "{{ pillar['ssl']['ca_file'] }}"}
 authorization:
   mode: Webhook
-  webhook:
-    cacheAuthorizedTTL: 5m0s
-    cacheUnauthorizedTTL: 30s
+  webhook: {cacheAuthorizedTTL: 5m0s, cacheUnauthorizedTTL: 30s}
 cgroupDriver: systemd
-containerRuntimeEndpoint: "unix:///var/run/containerd/containerd.sock"
+containerRuntimeEndpoint: unix:///var/run/containerd/containerd.sock
 enableServer: true
 registerNode: true
 failSwapOn: false
-memorySwap:
-  swapBehavior: NoSwap
+memorySwap: {swapBehavior: NoSwap}
 {%- if cni_plugin == 'bridge' %}
 podCIDR: "{{ pod_subnet }}"
 {%- endif %}
 healthzPort: 10248
 healthzBindAddress: 127.0.0.1
 clusterDomain: {{ pillar['kubernetes']['lookup']['kubelet']['dns']['domain'] }}
-clusterDNS:
-  - {{ pillar['kubernetes']['lookup']['kubelet']['dns']['cluster_ip'] }}
-maxPods: {{ salt.caasp_pillar.get('kubernetes:lookup:kubelet:max_pods', 110) }}
-{% if grains['os'] == "Ubuntu" and salt['file.file_exists']('/run/systemd/resolve/resolv.conf') %}
-resolvConf: "/run/systemd/resolve/resolv.conf"
-{% else %}
-resolvConf: "/etc/resolv.conf"
-{% endif %}
-{%- set kube_res = salt['pillar.get']('kubernetes:lookup:kubelet:compute-resources:kube', {}) -%}
-{%- set sys_res = salt['pillar.get']('kubernetes:lookup:kubelet:compute-resources:system', {}) -%}
-{%- set evict_hard = salt['pillar.get']('kubernetes:lookup:kubelet:eviction-hard', {}) -%}
-{%- set pod_pids_limit = salt['pillar.get']('kubernetes:lookup:kubelet:pod_pids_limit', 4096) -%}
-{%- set img_gc_high = salt['pillar.get']('kubernetes:lookup:kubelet:image_gc_high_threshold_percent', 85) -%}
-{%- set img_gc_low = salt['pillar.get']('kubernetes:lookup:kubelet:image_gc_low_threshold_percent', 80) -%}
-runtimeRequestTimeout: "15m"
-streamingConnectionIdleTimeout: "4h"
-shutdownGracePeriod: {{ salt.caasp_pillar.get('kubernetes:lookup:kubelet:shutdown_grace_period', '30s') }}
-shutdownGracePeriodCriticalPods: {{ salt.caasp_pillar.get('kubernetes:lookup:kubelet:shutdown_grace_period_critical_pods', '10s') }}
-kubeAPIQPS: {{ salt.caasp_pillar.get('kubernetes:lookup:kubelet:kube_api_qps', 50) }}
-kubeAPIBurst: {{ salt.caasp_pillar.get('kubernetes:lookup:kubelet:kube_api_burst', 100) }}
+clusterDNS: [{{ pillar['kubernetes']['lookup']['kubelet']['dns']['cluster_ip'] }}]
+maxPods: {{ salt['pillar.get']('kubernetes:lookup:kubelet:max_pods', 110) }}
+resolvConf: "{{ '/run/systemd/resolve/resolv.conf' if (grains['os'] == 'Ubuntu' and salt['file.file_exists']('/run/systemd/resolve/resolv.conf')) else '/etc/resolv.conf' }}"
+runtimeRequestTimeout: 15m
+streamingConnectionIdleTimeout: 4h
+shutdownGracePeriod: {{ salt['pillar.get']('kubernetes:lookup:kubelet:shutdown_grace_period', '30s') }}
+shutdownGracePeriodCriticalPods: {{ salt['pillar.get']('kubernetes:lookup:kubelet:shutdown_grace_period_critical_pods', '10s') }}
+kubeAPIQPS: {{ salt['pillar.get']('kubernetes:lookup:kubelet:kube_api_qps', 50) }}
+kubeAPIBurst: {{ salt['pillar.get']('kubernetes:lookup:kubelet:kube_api_burst', 100) }}
 containerLogMaxSize: 10Mi
 containerLogMaxFiles: 5
-podPidsLimit: {{ pod_pids_limit }}
-imageGCHighThresholdPercent: {{ img_gc_high }}
-imageGCLowThresholdPercent: {{ img_gc_low }}
-evictionSoft:
-  memory.available: "300Mi"
-  nodefs.available: "15%"
-evictionSoftGracePeriod:
-  memory.available: "1m30s"
-  nodefs.available: "2m"
+podPidsLimit: {{ salt['pillar.get']('kubernetes:lookup:kubelet:pod_pids_limit', 4096) }}
+imageGCHighThresholdPercent: {{ salt['pillar.get']('kubernetes:lookup:kubelet:image_gc_high_threshold_percent', 85) }}
+imageGCLowThresholdPercent: {{ salt['pillar.get']('kubernetes:lookup:kubelet:image_gc_low_threshold_percent', 80) }}
+evictionSoft: {memory.available: 300Mi, nodefs.available: 15%}
+evictionSoftGracePeriod: {memory.available: 1m30s, nodefs.available: 2m}
 evictionMaxPodGracePeriod: 60
-{%- if kube_res is mapping %}
-{%- set kube_res_clean = {} -%}
-{%- for k, v in kube_res.items() %}{% if v %}{% do kube_res_clean.update({k: v}) %}{% endif %}{% endfor -%}
-{%- if kube_res_clean %}
-kubeReserved:
-{%- for k, v in kube_res_clean.items() | sort %}
+{%- for key, cfg in (('kubeReserved', kube_res), ('systemReserved', sys_res), ('evictionHard', evict_hard)) if cfg is mapping %}
+{%- set clean = {} %}{% for k, v in cfg.items() if v %}{% do clean.update({k: v}) %}{% endfor %}
+{%- if clean %}
+{{ key }}:
+{%- for k, v in clean.items() | sort %}
   {{ k }}: "{{ v }}"
 {%- endfor %}
 {%- endif %}
-{%- endif %}
-{%- if sys_res is mapping %}
-{%- set sys_res_clean = {} -%}
-{%- for k, v in sys_res.items() %}{% if v %}{% do sys_res_clean.update({k: v}) %}{% endif %}{% endfor -%}
-{%- if sys_res_clean %}
-systemReserved:
-{%- for k, v in sys_res_clean.items() | sort %}
-  {{ k }}: "{{ v }}"
 {%- endfor %}
-{%- endif %}
-{%- endif %}
-{%- if evict_hard is mapping and evict_hard %}
-evictionHard:
-{%- for k, v in evict_hard.items() | sort %}
-  {{ k }}: "{{ v }}"
-{%- endfor %}
-{%- endif %}

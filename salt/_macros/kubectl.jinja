@@ -1,105 +1,127 @@
-# NOTE: There are some implicit "requires" in these macros, so you
-# should start your SLS with:
-#
-# include:
-#   - kubectl-config
-
-#####################################################################
-
-# a macro for running "kubectl" with retries, the "kubeconfig" and the
-# right dependencies...
+{% macro kube_binary(name, state_id=None) -%}
+{%- set arch = 'arm64' if grains['osarch'] in ['arm64', 'aarch64'] else 'amd64' -%}
+{%- set package_url = salt['pillar.get']('kubernetes:lookup:package_url', 'https://dl.k8s.io') -%}
+{%- set version = salt['pillar.get']('kubernetes:lookup:version') -%}
+{%- set hash = salt['pillar.get']('kubernetes:lookup:' + name + ':hashes:' + arch, salt['pillar.get']('kubernetes:lookup:' + name + ':hash', '')) -%}
+{%- set local_install = salt['pillar.get']('kubernetes:lookup:local_install', True) -%}
+{{ state_id or (name + '-package-download') }}:
+  file.managed:
+    - name: /usr/local/bin/{{ name }}
+{%- if local_install %}
+    - source: salt://{{ name }}/files/{{ name }}
+{%- else %}
+    - source: {{ package_url }}/{{ version }}/bin/linux/{{ arch }}/{{ name }}
+{%- endif %}
+{%- if hash %}
+    - source_hash: sha256={{ hash }}
+{%- endif %}
+    - user: root
+    - group: root
+    - mode: '0755'
+{%- endmacro %}
 
 {% macro _kubectl_run(args) -%}
-  caasp_cmd.run:
+  cmd.run:
     - name: kubectl --request-timeout=1m --kubeconfig={{ pillar['paths']['kubeconfig'] }} {{ args }}
     - retry:
         attempts: 3
         interval: 1
     - require:
       - {{ pillar['paths']['kubeconfig'] }}
-{%- if 'require' in kwargs %}
-  {%- for r in kwargs['require'] %}
-      - {{ r }}
-  {%- endfor %}
-{%- endif %}
-{%- if 'watch' in kwargs %}
-    - watch:
-  {%- for w in kwargs['watch'] %}
-      - {{ w }}
-  {%- endfor %}
-{%- endif %}
-{%- if 'unless' in kwargs %}
-    - unless:
-       - {{ kwargs['unless'] }}
-{%- endif %}
-{%- if 'check_cmd' in kwargs %}
-    - check_cmd:
-       - {{ kwargs['check_cmd'] }}
-{%- endif %}
-{%- if 'onlyif' in kwargs %}
-    - onlyif:
-       - {{ kwargs['onlyif'] }}
-{%- endif %}
+{%- for key in ('require', 'watch', 'unless', 'check_cmd', 'onlyif') if key in kwargs %}
+    - {{ key }}:
+  {%- if kwargs[key] is string %}
+      - {{ kwargs[key] }}
+  {%- else %}
+    {%- for item in kwargs[key] %}
+      - {{ item }}
+    {%- endfor %}
+  {%- endif %}
+{%- endfor %}
 {%- endmacro %}
-
-#####################################################################
 
 {% macro kubectl(name, args) -%}
 {{ name }}:
   {{ _kubectl_run(args, **kwargs) }}
 {%- endmacro %}
 
-#####################################################################
-
-{% macro kubectl_apply(manifest) -%}
-{{ manifest }}:
-  {{ _kubectl_run("apply -f " + manifest, **kwargs) }}
-{%- endmacro %}
-
-#####################################################################
-
 {% macro kubectl_apply_template(src, manifest) -%}
 {{ manifest }}:
   file.managed:
-    - name:        {{ manifest }}
-    - source:      {{ src }}
-    - template:    jinja
-  {{ _kubectl_run("apply -f " + manifest,
-                  watch=["file: " + manifest] + kwargs.pop('watch', []),
-                  **kwargs) }}
-{%- endmacro %}
-
-{% macro kubectl_apply_file(src, manifest) -%}
-{{ manifest }}:
-  file.managed:
-    - name:        {{ manifest }}
-    - source:      {{ src }}
-  {{ _kubectl_run("apply -f " + manifest,
-                  watch=["file: " + manifest] + kwargs.pop('watch', []),
-                  **kwargs) }}
+    - name: {{ manifest }}
+    - source: {{ src }}
+    - template: jinja
+  {{ _kubectl_run("apply -f " + manifest, watch=["file: " + manifest] + kwargs.pop('watch', []), **kwargs) }}
 {%- endmacro %}
 
 {% macro kubectl_apply_dir_template(src, dest) -%}
 {{ dest }}:
   file.recurse:
-    - name:        {{ dest }}
-    - source:      {{ src }}
-    - user:        root
-    - group:       root
-    - file_mode:   0600
-    - dir_mode:    0700
-    - clean:       True
-    - template:    jinja
-  {{ _kubectl_run("apply -f " + dest,
-                  watch=["file: " + dest] + kwargs.pop('watch', []),
-                  **kwargs) }}
+    - name: {{ dest }}
+    - source: {{ src }}
+    - user: root
+    - group: root
+    - file_mode: '0600'
+    - dir_mode: '0700'
+    - clean: True
+    - template: jinja
+  {{ _kubectl_run("apply -f " + dest, watch=["file: " + dest] + kwargs.pop('watch', []), **kwargs) }}
 {%- endmacro %}
 
-#####################################################################
-
-{% macro kubectl_wait_for_deployment(deployment, namespace = 'kube-system', timeout = 180) -%}
+{% macro kubectl_wait_for_deployment(deployment, namespace='kube-system', timeout=180) -%}
 wait-for-{{ deployment }}-deployment:
-  caasp_cmd.run:
+  cmd.run:
     - name: kubectl --request-timeout=1m --kubeconfig={{ pillar['paths']['kubeconfig'] }} rollout status deployment/{{ deployment }} --namespace={{ namespace }} --timeout={{ timeout }}s
     - timeout: {{ timeout + 30 }}
+{%- endmacro %}
+
+{% macro orch_state(id, tgt, sls, env, tgt_type=None, batch=None, timeout=None, req=None) -%}
+{{ id }}:
+  salt.state:
+    - tgt: {{ tgt | yaml_dquote }}
+{%- if tgt_type %}
+    - tgt_type: {{ tgt_type }}
+{%- endif %}
+    - saltenv: {{ env }}
+{%- if batch %}
+    - batch: {{ batch }}
+{%- endif %}
+    - queue: True
+{%- if timeout %}
+    - timeout: {{ timeout }}
+{%- endif %}
+    - sls: {{ sls | json }}
+{%- if req %}
+    - require: [salt: {{ req }}]
+{%- endif %}
+{%- endmacro %}
+
+{% macro orch_fn(id, tgt, name, env, tgt_type=None, arg=None, kwarg=None, batch=None, timeout=None, req=None) -%}
+{{ id }}:
+  salt.function:
+    - tgt: {{ tgt | yaml_dquote }}
+{%- if tgt_type %}
+    - tgt_type: {{ tgt_type }}
+{%- endif %}
+    - name: {{ name }}
+    - saltenv: {{ env }}
+{%- if batch %}
+    - batch: {{ batch }}
+{%- endif %}
+{%- if timeout %}
+    - timeout: {{ timeout }}
+{%- endif %}
+{%- if arg is not none %}
+    - arg: {{ arg | json }}
+{%- endif %}
+{%- if kwarg %}
+    - kwarg: {{ kwarg | json }}
+{%- endif %}
+{%- if req %}
+    - require: [salt: {{ req }}]
+{%- endif %}
+{%- endmacro %}
+
+{% macro etcd_health_gate(state_id, env) -%}
+{{ orch_fn(state_id, 'roles:etcd', 'cmd.shell', env, tgt_type='grain', timeout=60, kwarg={'shell': '/bin/bash'}, arg=['set -euo pipefail; export PATH="/usr/local/bin:${PATH}"; set -a && . /etc/sysconfig/etcdctl && set +a && etcdctl endpoint health']) }}
 {%- endmacro %}

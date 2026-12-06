@@ -1,8 +1,8 @@
 {%- set this_nodename = grains['nodename'] -%}
-{%- set netiface = grains.get('netiface', salt.caasp_pillar.get('hw:netiface', 'eth1')) -%}
+{%- set netiface = grains.get('netiface', salt['pillar.get']('hw:netiface', 'eth1')) -%}
 {%- set this_ip = grains['ip4_interfaces'][netiface][0] -%}
-{%- set service_cluster_ip_range = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:services_cidr', '10.96.0.0/16') -%}
-{%- set service_account_issuer = salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:service_account_issuer', 'https://server.kubernetes.local:6443') -%}
+{%- set service_cluster_ip_range = salt['pillar.get']('kubernetes:lookup:kube-apiserver:services_cidr', '10.96.0.0/16') -%}
+{%- set service_account_issuer = salt['pillar.get']('kubernetes:lookup:kube-apiserver:service_account_issuer', 'https://server.kubernetes.local:6443') -%}
 {%- set admission_plugins = salt['pillar.get']('kubernetes:lookup:admission_control', ['NamespaceLifecycle', 'NodeRestriction', 'LimitRanger', 'ServiceAccount', 'DefaultStorageClass', 'ResourceQuota']) -%}
 {%- set runtime_configs = salt['pillar.get']('kubernetes:lookup:runtime_configs', []) -%}
 {%- set cluster_masters = salt['mine.get']('roles:kube-master', 'network.ip_addrs', tgt_type='grain') -%}
@@ -48,8 +48,8 @@ ExecStart=/usr/local/bin/kube-apiserver \
 {%- endif %}
   --tls-min-version=VersionTLS12 \
   --tls-cipher-suites=TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384 \
-  --max-requests-inflight={{ salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:max_requests_inflight', 400) }} \
-  --max-mutating-requests-inflight={{ salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:max_mutating_requests_inflight', 200) }} \
+  --max-requests-inflight={{ salt['pillar.get']('kubernetes:lookup:kube-apiserver:max_requests_inflight', 400) }} \
+  --max-mutating-requests-inflight={{ salt['pillar.get']('kubernetes:lookup:kube-apiserver:max_mutating_requests_inflight', 200) }} \
   --service-account-issuer={{ service_account_issuer }} \
   --service-account-key-file={{ pillar['paths']['service_account_crt'] }} \
   --service-account-signing-key-file={{ pillar['paths']['service_account_key'] }} \
@@ -64,11 +64,11 @@ ExecStart=/usr/local/bin/kube-apiserver \
   --proxy-client-cert-file={{ pillar['ssl']['kube_apiserver_crt'] }} \
   --proxy-client-key-file={{ pillar['ssl']['kube_apiserver_key'] }} \
   --enable-aggregator-routing=true \
-  --shutdown-delay-duration={{ salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:shutdown_delay_duration', '2s') }} \
+  --shutdown-delay-duration={{ salt['pillar.get']('kubernetes:lookup:kube-apiserver:shutdown_delay_duration', '2s') }} \
   --v={{ pillar['kube_log_level'] }}
 Restart=always
 RestartSec=5
-TimeoutStopSec={{ salt.caasp_pillar.get('kubernetes:lookup:kube-apiserver:timeout_stop_sec', 10) }}
+TimeoutStopSec={{ salt['pillar.get']('kubernetes:lookup:kube-apiserver:timeout_stop_sec', 10) }}
 LimitNOFILE=1048576
 OOMScoreAdjust=-999
 

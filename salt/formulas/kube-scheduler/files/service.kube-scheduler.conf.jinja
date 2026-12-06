@@ -1,4 +1,4 @@
-{%- set bind_address = salt.caasp_pillar.get('kubernetes:lookup:kube-scheduler:bind_address', '127.0.0.1') -%}
+{%- set bind_address = salt['pillar.get']('kubernetes:lookup:kube-scheduler:bind_address', '127.0.0.1') -%}
 [Unit]
 Description=Kubernetes Scheduler
 Documentation=https://github.com/kubernetes/kubernetes

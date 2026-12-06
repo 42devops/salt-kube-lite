@@ -9,6 +9,5 @@ include:
 {% if cni_plugin == 'bridge' %}
   - kube-cni.bridge.routes
 {% elif cni_plugin == 'cilium' %}
-  - kube-cni.cilium.install
+  - kube-cni.cilium
 {% endif %}
-  - kube-monitoring
