@@ -188,6 +188,30 @@ run_bm() {
     "${ROOT}/scripts/deploy-baremetal.sh" -i "${LAB_DIR}/inventory.yaml" "$@"
 }
 
+resolve_upstream_dns() {
+  local seen="" ns f kw val
+  for f in /run/systemd/resolve/resolv.conf /etc/resolv.conf; do
+    [ -r "$f" ] || continue
+    while read -r kw val _; do
+      [ "${kw}" = "nameserver" ] || continue
+      case "${val}" in
+        127.*|::1|""|*:*) continue ;;
+      esac
+      case " ${seen} " in
+        *" ${val} "*) continue ;;
+      esac
+      seen="${seen} ${val}"
+    done < "$f"
+  done
+  for ns in 1.1.1.1 8.8.8.8; do
+    case " ${seen} " in
+      *" ${ns} "*) continue ;;
+    esac
+    seen="${seen} ${ns}"
+  done
+  printf '%s\n' ${seen} | head -n 3
+}
+
 start_one_node() {
   local n="$1"
   local pubkey="$2"
@@ -243,6 +267,17 @@ start_one_node() {
   done
   [ "${ok}" -eq 1 ] || { echo "ERROR: Node $n failed to start systemd/${ssh_unit}." >&2; exit 1; }
   ex "$n" "if mountpoint -q /etc/hosts 2>/dev/null; then cp /etc/hosts /tmp/hosts.base && umount /etc/hosts && cp /tmp/hosts.base /etc/hosts && rm -f /tmp/hosts.base; fi"
+  if [ "${ENGINE_KIND}" = "docker" ]; then
+    # Docker containers default to rprivate root mounts and inject nameserver 127.0.0.11
+    # on user-defined networks, which triggers CoreDNS's loop detector (CrashLoopBackOff).
+    ex "$n" "mount --make-rshared /; [ -e /dev/kmsg ] || ln -s /dev/console /dev/kmsg"
+    if ex "$n" "grep -qE '^nameserver[[:space:]]+127\.' /etc/resolv.conf 2>/dev/null"; then
+      resolve_upstream_dns | sed 's/^/nameserver /' | "${ENGINE_BIN}" exec -i "$n" bash -c "
+        if mountpoint -q /etc/resolv.conf 2>/dev/null; then umount /etc/resolv.conf 2>/dev/null || true; fi
+        cat > /etc/resolv.conf
+      "
+    fi
+  fi
   ex "$n" "install -d -m 0700 -o ops -g ops /home/ops/.ssh && printf '%s\n' '${pubkey}' > /home/ops/.ssh/authorized_keys && chown ops:ops /home/ops/.ssh/authorized_keys && chmod 0600 /home/ops/.ssh/authorized_keys"
   case "$n" in
     lab-worker*)
@@ -612,6 +647,45 @@ cmd_status() {
   fi
 }
 
+dump_lab_diagnostics() {
+  echo "=== [lab-diag] Capturing failure diagnostics before teardown ===" >&2
+  "${ENGINE_BIN}" ps -a --filter "name=lab-" --format "table {{.Names}}\t{{.Status}}" >&2 || true
+  if "${ENGINE_BIN}" ps --format '{{.Names}}' | grep -qx "${PRIMARY_NODE}"; then
+    ex "${PRIMARY_NODE}" "if [ -f /var/lib/kubernetes/admin.kubeconfig ]; then
+      export KUBECONFIG=/var/lib/kubernetes/admin.kubeconfig
+      echo '--- kubectl get nodes -o wide ---'
+      kubectl get nodes -o wide || true
+      echo '--- kubectl get pods -A -o wide ---'
+      kubectl get pods -A -o wide || true
+      echo '--- coredns logs ---'
+      kubectl logs -n kube-system -l k8s-app=kube-dns --tail=30 --prefix=true || true
+      echo '--- kube-system events ---'
+      kubectl get events -n kube-system --sort-by=.lastTimestamp | tail -n 20 || true
+    fi" >&2 || true
+  fi
+  local n
+  for n in "${NODES[@]}"; do
+    case "$n" in
+      lab-worker*)
+        if "${ENGINE_BIN}" ps --format '{{.Names}}' | grep -qx "$n"; then
+          ex "$n" "echo '--- ${n} /etc/resolv.conf ---'; cat /etc/resolv.conf || true; echo '--- ${n} services ---'; systemctl is-active kubelet containerd kube-proxy kube-apiserver-lb || true; journalctl -u kubelet -n 20 --no-pager || true" >&2 || true
+        fi
+        ;;
+    esac
+  done
+}
+
+on_lab_exit() {
+  local rc=$?
+  if [ "${rc}" -ne 0 ]; then
+    dump_lab_diagnostics || true
+  fi
+  if [ "${KEEP}" != "true" ]; then
+    cmd_down || true
+  fi
+  exit "${rc}"
+}
+
 [ "$#" -ge 1 ] || usage
 CMD="$1"
 shift
@@ -634,7 +708,7 @@ case "${CMD}" in
   smoke) run_bm verify "$@" ;;
   rotate-certs) run_bm rotate-certs --force "$@" ;;
   e2e)
-    [ "${KEEP}" != "true" ] && trap cmd_down EXIT
+    trap on_lab_exit EXIT
     cmd_up
     cmd_deploy
     cmd_day2
@@ -644,7 +718,7 @@ case "${CMD}" in
     echo "================================================================"
     ;;
   scale)
-    [ "${KEEP}" != "true" ] && trap cmd_down EXIT
+    trap on_lab_exit EXIT
     cmd_up
     LAB_SKIP_PLAN="${LAB_SKIP_PLAN:-1}" cmd_deploy
     cmd_scale_and_rotate_key
@@ -657,7 +731,7 @@ case "${CMD}" in
     if [ "${LAB_TOPO}" != "ha" ]; then
       exec env LAB_TOPO=ha "$0" ha-failover "$@"
     fi
-    [ "${KEEP}" != "true" ] && trap cmd_down EXIT
+    trap on_lab_exit EXIT
     cmd_up
     LAB_SKIP_PLAN="${LAB_SKIP_PLAN:-1}" cmd_deploy
     cmd_ha_failover_verify

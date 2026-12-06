@@ -96,6 +96,12 @@ up() {
     # regular writable file, then restore the podman-provided entries (which
     # include the --add-host records) so name resolution is preserved.
     ex "$n" "cp /etc/hosts /tmp/hosts.base && umount /etc/hosts && cp /tmp/hosts.base /etc/hosts && rm -f /tmp/hosts.base"
+    if [ "${ENGINE_KIND}" = "docker" ]; then
+      ex "$n" "mount --make-rshared /; [ -e /dev/kmsg ] || ln -s /dev/console /dev/kmsg"
+      if ex "$n" "grep -qE '^nameserver[[:space:]]+127\.' /etc/resolv.conf 2>/dev/null"; then
+        ex "$n" "if mountpoint -q /etc/resolv.conf 2>/dev/null; then umount /etc/resolv.conf 2>/dev/null || true; fi; printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /etc/resolv.conf"
+      fi
+    fi
   done
 
   cat <<'EOF' | "${PODMAN}" exec -i salt tee /etc/salt/master >/dev/null
