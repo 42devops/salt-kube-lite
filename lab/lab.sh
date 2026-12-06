@@ -449,7 +449,10 @@ cmd_deploy() {
   run_bm fetch-kubeconfig
 
   local mode
-  mode="$(stat -f '%Lp' "${LAB_DIR}/admin.kubeconfig" 2>/dev/null || stat -c '%a' "${LAB_DIR}/admin.kubeconfig")"
+  case "$(uname -s)" in
+    Darwin) mode="$(stat -f '%Lp' "${LAB_DIR}/admin.kubeconfig")" ;;
+    *) mode="$(stat -c '%a' "${LAB_DIR}/admin.kubeconfig")" ;;
+  esac
   [ "${mode}" = "600" ] || { echo "FAIL: kubeconfig mode is ${mode}, expected 600" >&2; exit 1; }
   grep -q "https://${API_VIP}:6443" "${LAB_DIR}/admin.kubeconfig" || {
     echo "FAIL: exported kubeconfig server URL was not rewritten to ${API_VIP}" >&2
