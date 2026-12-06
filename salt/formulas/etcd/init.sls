@@ -59,6 +59,7 @@ etcd_data_path:
     - require:
       - user: etcd
 
+{% if cluster_ep %}
 configure_etcd_service:
   file.managed:
     - name: /etc/systemd/system/etcd.service
@@ -79,6 +80,7 @@ configure_etcd_service:
     - require:
       - cmd: etcd_package_install
       - user: etcd
+{% endif %}
 
 {% for script in ('etcd-backup.sh', 'etcd-restore-verify.sh') %}
 /usr/local/bin/{{ script }}:
@@ -152,7 +154,9 @@ etcd_systemd_reload:
   cmd.run:
     - name: systemctl daemon-reload
     - onchanges:
+{%- if cluster_ep %}
       - file: configure_etcd_service
+{%- endif %}
       - file: /etc/systemd/system/etcd-backup.service
       - file: /etc/systemd/system/etcd-backup.timer
       - file: /etc/systemd/system/etcd-defrag.service
@@ -163,7 +167,9 @@ etcd_running:
     - name: etcd
     - enable: True
     - watch:
+{%- if cluster_ep %}
       - file: configure_etcd_service
+{%- endif %}
       - cmd: etcd_package_install
     - require:
       - file: etcd_data_path

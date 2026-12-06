@@ -4,7 +4,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 INVENTORY="" OFFLINE_BUNDLE="" TARGET_NODE="" CMD=""
-SKIP_PREFLIGHT="false" SKIP_VERIFY="false" SKIP_SYNC="${SKIP_SYNC:-false}" SKIP_LINT="${SKIP_LINT:-false}" FORCE_ROTATE="false"
+SKIP_PREFLIGHT="false" SKIP_VERIFY="false" SKIP_SYNC="${SKIP_SYNC:-false}" SKIP_LINT="${SKIP_LINT:-false}" FORCE_ROTATE="false" TEST_MODE="false"
 
 usage() {
   local rc="${1:-2}"
@@ -14,7 +14,7 @@ Usage: deploy-baremetal.sh -i <inventory.yaml> <command> [options]
 
 Commands:
   preflight | render | bootstrap | sync | accept-keys | plan | orchestrate | verify | fetch-kubeconfig | deploy
-  upgrade | rotate-certs [--force] | rotate-encryption-key | backup | health | certs | drift
+  upgrade | rotate-certs [--force] | rotate-encryption-key | backup | health | certs | drift | enforce [--test]
   add-node --node <name> | remove-node --node <name>
 
 Options:
@@ -23,6 +23,7 @@ Options:
   --skip-preflight        Skip preflight during deploy
   --skip-verify           Skip verify during deploy
   --force                 Force immediate certificate rotation
+  --test                  Dry-run preview mode (with enforce)
   --node NAME             Target node name (add-node / remove-node)
   -h, --help              Show help
 EOF
@@ -36,6 +37,7 @@ while [ "$#" -gt 0 ]; do
     --skip-preflight) SKIP_PREFLIGHT="true"; shift ;;
     --skip-verify) SKIP_VERIFY="true"; shift ;;
     --force) FORCE_ROTATE="true"; shift ;;
+    --test) TEST_MODE="true"; shift ;;
     --node) [ "$#" -ge 2 ] || usage; TARGET_NODE="$2"; shift 2 ;;
     -h|--help) usage 0 ;;
     -*) echo "Unknown option: $1" >&2; usage ;;
@@ -310,6 +312,9 @@ case "${CMD}" in
     IFS='|' read -r pm_ssh pm_port <<< "$(primary_master_endpoint)"
     ssh_root "${pm_ssh}" "${pm_port}" "systemctl start etcd-backup.service && /usr/local/bin/etcd-restore-verify.sh" ;;
   health|certs|drift) master_exec "salt '*' sklite.${CMD}" ;;
+  enforce)
+    extra=""; [ "${TEST_MODE}" = "true" ] && extra="pillar='{\"test\": true}'"
+    master_exec "salt-run state.orchestrate orch.enforce saltenv=${INV_ENV} ${extra} --state-output=changes" ;;
   add-node)
     [ -n "${TARGET_NODE}" ] || { echo "ERROR: --node <name> required." >&2; exit 2; }
     printf '%s\n' "${INV_NODES[@]}" | grep -q "^${TARGET_NODE}|" || { echo "ERROR: Node '${TARGET_NODE}' not in ${INVENTORY}." >&2; exit 1; }

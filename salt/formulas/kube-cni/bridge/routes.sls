@@ -37,6 +37,11 @@ k8s_pod_routes_systemd_reload:
 k8s_pod_routes_apply:
   cmd.run:
     - name: /usr/local/bin/k8s-pod-routes.sh
+    - unless: |
+        {%- for w, addrs in workers.items() | sort if addrs and addrs[0] != this_ip %}
+        ip route show {{ pod_cidrs.get(w, '10.200.' + addrs[0].split('.')[-1] + '.0/24') }} | grep -q 'via {{ addrs[0] }} ' &&
+        {%- endfor %}
+        true
     - require: [file: /usr/local/bin/k8s-pod-routes.sh]
 
 k8s_pod_routes_enable:

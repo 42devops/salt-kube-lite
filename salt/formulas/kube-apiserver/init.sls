@@ -70,6 +70,12 @@ kube-apiserver-wait-port-6443:
         --cert {{ pillar['ssl']['kube_apiserver_crt'] }}
         --key {{ pillar['ssl']['kube_apiserver_key'] }}
         https://{{ this_ip }}:{{ api_port }}/livez
+    - unless: >-
+        curl -fsS --max-time 5
+        --cacert {{ pillar['ssl']['ca_file'] }}
+        --cert {{ pillar['ssl']['kube_apiserver_crt'] }}
+        --key {{ pillar['ssl']['kube_apiserver_key'] }}
+        https://{{ this_ip }}:{{ api_port }}/livez
     - retry:
         attempts: 15
         interval: 1

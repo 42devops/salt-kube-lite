@@ -77,7 +77,7 @@ load_{{ mod }}_module:
 
 k8s_bridge_sysctl_conf:
   file.managed:
-    - name: /etc/sysctl.d/kubernetes.conf
+    - name: /etc/sysctl.d/99-k8s-bridge.conf
     - mode: '0644'
     - makedirs: True
     - contents: |
@@ -89,7 +89,7 @@ k8s_bridge_sysctl_conf:
 
 apply_k8s_sysctl:
   cmd.run:
-    - name: sysctl -p /etc/sysctl.d/kubernetes.conf
+    - name: sysctl -p /etc/sysctl.d/99-k8s-bridge.conf
     - onchanges:
       - file: k8s_bridge_sysctl_conf
 

@@ -227,6 +227,45 @@ def drift():
             "versions": checks, "mismatches": mismatches, "stuck_flags": stuck}
 
 
+def enforce(mode: str = "safe", test: bool = False):
+    """Guarded continuous enforcement: 'safe' heals baseline host states; 'full' checks/applies highstate."""
+    if mode not in ("safe", "full"):
+        raise ValueError(f"Unsupported mode {mode!r}; use 'safe' or 'full'")
+
+    locks = [f for f in ("bootstrap_in_progress", "update_in_progress", "removal_in_progress") if __grains__.get(f)]
+    if not __grains__.get("bootstrap_complete") or locks:
+        reason = f"active orchestration lock(s): {', '.join(locks)}" if locks else "bootstrap_complete is not set"
+        return {"node": _node_name(), "mode": mode, "test": bool(test), "skipped": True, "reason": reason}
+
+    roles = list(__grains__.get("roles", []))
+    if mode == "safe":
+        mods = ["sysctl", "etc-hosts", "chrony", "motd"] + (["swap.disable"] if "kube-minion" in roles else [])
+        raw = __salt__["state.sls"](",".join(mods), test=bool(test))
+    else:
+        raw = __salt__["state.highstate"](test=bool(test))
+
+    if not isinstance(raw, dict):
+        return {"node": _node_name(), "mode": mode, "test": bool(test), "skipped": False,
+                "drifted": True, "changed_count": 0, "failed_count": 1, "errors": [str(raw)]}
+
+    changed, failed = [], []
+    for state_key, info in raw.items():
+        if not isinstance(info, dict):
+            continue
+        res = info.get("result")
+        sid = info.get("__id__") or state_key
+        if res is False:
+            failed.append({"id": sid, "sls": info.get("__sls__", ""), "comment": str(info.get("comment", ""))[:200]})
+        elif res is None or bool(info.get("changes")):
+            changed.append({"id": sid, "sls": info.get("__sls__", ""), "changes": info.get("changes", {})})
+
+    return {
+        "node": _node_name(), "mode": mode, "test": bool(test), "skipped": False,
+        "drifted": bool(changed or failed), "changed_count": len(changed), "failed_count": len(failed),
+        "changes": changed, "failed": failed,
+    }
+
+
 def summary():
     """Return a compact operational summary of this node."""
     netiface = __grains__.get("netiface") or _pillar_get("hw:netiface", "eth1")

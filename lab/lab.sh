@@ -40,7 +40,7 @@ usage() {
   cat <<'EOF' >&3
 Usage: lab/lab.sh <command> [--keep]
 Commands: up | deploy | day2 | e2e | scale | ha-failover | ssh [node] | exec <node> -- <cmd> | status | down
-          plan | health | certs | drift | backup | rotate-certs | rotate-encryption-key | verify
+          plan | health | certs | drift | enforce | backup | rotate-certs | rotate-encryption-key | verify
 Env: ENGINE=auto|docker|podman LAB_OS=ubuntu24|rocky9 LAB_TOPO=converged|ha LAB_FAST_SYNC=1|0 LAB_REBUILD=0|1
 EOF
   exit "${rc}"
@@ -229,6 +229,18 @@ cmd_day2() {
   ex "${PRIMARY_NODE}" "salt '*' sklite.health --static --out=json" | py_yaml -c "import json,sys; d=json.load(sys.stdin); assert len(d)==${n} and all(v.get('healthy') is True for v in d.values()), d; print('PASS: sklite.health OK')"
   ex "${PRIMARY_NODE}" "salt '*' sklite.certs --static --out=json" | py_yaml -c "import json,sys; d=json.load(sys.stdin); assert len(d)==${n} and all(v.get('status')=='OK' and v.get('min_days_left',0)>90 for v in d.values()), d; print('PASS: sklite.certs OK')"
   ex "${PRIMARY_NODE}" "salt '*' sklite.drift --static --out=json" | py_yaml -c "import json,sys; d=json.load(sys.stdin); assert len(d)==${n} and all(v.get('drifted') is False for v in d.values()), d; print('PASS: sklite.drift OK')"
+  ex "${PRIMARY_NODE}" "salt '*' sklite.enforce mode=full test=True --static --out=json" | py_yaml -c "import json,sys; d=json.load(sys.stdin); assert len(d)==${n} and all(v.get('skipped') is False and v.get('drifted') is False and v.get('failed_count')==0 for v in d.values()), d; print('PASS: highstate baseline clean (0 drift)')"
+  # Verify continuous enforcement: safe-tier self-heal, orchestration lock guardrail, and Tier-3 serialized orch.enforce
+  ex lab-worker01 "echo '# DRIFT_MARKER' >> /etc/motd && sed -i '/#-- start Salt managed hosts/a # DRIFT_MARKER' /etc/hosts"
+  ex "${PRIMARY_NODE}" "salt 'lab-worker01' sklite.enforce mode=safe test=True --static --out=json" | py_yaml -c "import json,sys; v=json.load(sys.stdin)['lab-worker01']; assert v['drifted'] is True and v['changed_count']>=1, v; print('PASS: safe-tier drift detected')"
+  ex "${PRIMARY_NODE}" "salt 'lab-worker01' grains.setval update_in_progress true >/dev/null && salt 'lab-worker01' sklite.enforce mode=safe --static --out=json" | py_yaml -c "import json,sys; v=json.load(sys.stdin)['lab-worker01']; assert v['skipped'] is True, v; print('PASS: orchestration lock skipped autonomous enforce')"
+  ex "${PRIMARY_NODE}" "salt 'lab-worker01' grains.delval update_in_progress destructive=True >/dev/null && salt 'lab-worker01' sklite.enforce mode=safe --static --out=json" | py_yaml -c "import json,sys; v=json.load(sys.stdin)['lab-worker01']; assert v['skipped'] is False and v['failed_count']==0 and v['changed_count']>=1, v; print('PASS: safe-tier self-healed drift')"
+  ex lab-worker01 "! grep -q DRIFT_MARKER /etc/motd && ! grep -q DRIFT_MARKER /etc/hosts"
+  ex lab-worker02 "echo '# HAPROXY_DRIFT' >> /etc/haproxy/kube-apiserver-lb.cfg"
+  ex "${PRIMARY_NODE}" "salt 'lab-worker02' sklite.enforce mode=full test=True --static --out=json" | py_yaml -c "import json,sys; v=json.load(sys.stdin)['lab-worker02']; assert v['drifted'] is True, v; print('PASS: full config drift detected on HAProxy')"
+  run_bm enforce
+  ex lab-worker02 "! grep -q HAPROXY_DRIFT /etc/haproxy/kube-apiserver-lb.cfg && systemctl is-active --quiet kube-apiserver-lb"
+  ex "${PRIMARY_NODE}" "salt '*' sklite.enforce mode=full test=True --static --out=json" | py_yaml -c "import json,sys; d=json.load(sys.stdin); assert all(v.get('drifted') is False and v.get('failed_count')==0 for v in d.values()), d; print('PASS: Tier-3 orch.enforce restored 0-drift state')"
   run_bm health >/dev/null; run_bm certs >/dev/null; run_bm drift >/dev/null
   run_bm backup; run_bm rotate-certs --force
   ex "${PRIMARY_NODE}" "KUBECONFIG=/var/lib/kubernetes/admin.kubeconfig kubectl get nodes --no-headers | awk '\$2==\"Ready\"' | wc -l | grep -qx 2"
@@ -294,7 +306,7 @@ case "${CMD}" in
   exec) detect_engine; [ "$#" -ge 3 ] && [ "$2" = "--" ] || usage; n="$1"; shift 2; "${ENGINE_BIN}" exec "$n" "$@" ;;
   status) detect_engine; "${ENGINE_BIN}" ps -a --filter "name=lab-" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" || true ;;
   down) cmd_down ;;
-  plan|health|certs|drift|backup|verify|rotate-encryption-key) run_bm "${CMD}" "$@" ;;
+  plan|health|certs|drift|enforce|backup|verify|rotate-encryption-key) run_bm "${CMD}" "$@" ;;
   smoke) run_bm verify "$@" ;;
   rotate-certs) run_bm rotate-certs --force "$@" ;;
   e2e) trap on_lab_exit EXIT; cmd_up; cmd_deploy; cmd_day2; echo "ALL LAB E2E CHECKS PASSED!" ;;

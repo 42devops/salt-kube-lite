@@ -54,10 +54,14 @@ make offline-bundle ARCH=amd64 env=prod
 ## Day-2 运维操作
 
 ```bash
-# 健康检查、证书过期审计与二进制版本漂移检测
+# 健康检查、证书过期审计与版本/配置漂移检测
 make deploy-health INVENTORY=inventory/cluster.yaml
 make deploy-certs INVENTORY=inventory/cluster.yaml
 make deploy-drift INVENTORY=inventory/cluster.yaml
+
+# 三层持续期望状态收敛：预览全量配置漂移，或带 etcd 健康门禁与 batch: 1 串行强制收敛
+./scripts/deploy-baremetal.sh -i inventory/cluster.yaml enforce --test
+make deploy-enforce INVENTORY=inventory/cluster.yaml
 
 # aesgcm Secret 加密密钥零停机在线轮换
 make deploy-rotate-encryption-key INVENTORY=inventory/cluster.yaml

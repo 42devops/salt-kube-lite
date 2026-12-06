@@ -20,8 +20,8 @@
     - mode: '0755'
 {%- endmacro %}
 
-{% macro _kubectl_run(args) -%}
-  cmd.run:
+{% macro _kubectl_run(args, state_fn='cmd.run') -%}
+  {{ state_fn }}:
     - name: kubectl --request-timeout=1m --kubeconfig={{ pillar['paths']['kubeconfig'] }} {{ args }}
     - retry:
         attempts: 3
@@ -51,7 +51,7 @@
     - name: {{ manifest }}
     - source: {{ src }}
     - template: jinja
-  {{ _kubectl_run("apply -f " + manifest, watch=["file: " + manifest] + kwargs.pop('watch', []), **kwargs) }}
+  {{ _kubectl_run("apply -f " + manifest, state_fn='cmd.wait', watch=["file: " + manifest] + kwargs.pop('watch', []), **kwargs) }}
 {%- endmacro %}
 
 {% macro kubectl_apply_dir_template(src, dest) -%}
@@ -65,7 +65,7 @@
     - dir_mode: '0700'
     - clean: True
     - template: jinja
-  {{ _kubectl_run("apply -f " + dest, watch=["file: " + dest] + kwargs.pop('watch', []), **kwargs) }}
+  {{ _kubectl_run("apply -f " + dest, state_fn='cmd.wait', watch=["file: " + dest] + kwargs.pop('watch', []), **kwargs) }}
 {%- endmacro %}
 
 {% macro kubectl_wait_for_deployment(deployment, namespace='kube-system', timeout=180) -%}

@@ -43,7 +43,7 @@ salt-kube-lite/
 - **PKI and security**: `open_mode: False`, `auto_accept: False`, Salt `x509_v2` role-scoped signing policies (`kube_master`, `kube_node`, `kube_proxy`), 365-day 2048-bit RSA leaf certs, 4096-bit root CA, Mine ACLs restricting private keys to `roles:kube-master`, `aesgcm` Secret encryption in etcd with online multi-key rotation, and `VersionTLS12` across all control-plane and kubelet listeners.
 - **Control plane and HA**: `kube-apiserver` sets `--apiserver-count` dynamically and caps inflight requests (`400`/`200`). `kube-controller-manager` and `kube-scheduler` bind to `127.0.0.1` with leader election. Workers run local HAProxy (`127.0.0.1:16443`) with active `option tcp-check` and `on-marked-down shutdown-sessions` (or connect to an external VIP when `lb_mode: external`). `etcd` enforces an 8 GiB quota, auto-compaction, loopback metrics (`2381`), daily `etcd-backup.timer`, `etcd-restore-verify.sh`, and weekly `etcd-defrag.timer`.
 - **Workers and networking**: Critical daemons run with `OOMScoreAdjust=-999` and `LimitNOFILE=1048576`. `kubelet` uses Webhook authz, `podPidsLimit: 4096`, resource reservations, soft/hard eviction, and graceful shutdown. Networking supports CNI `bridge` with persistent pod routes or Cilium `1.16.5` (optional `kubeProxyReplacement`), `iptables` or `ipvs` (`strictARP: true`), and CoreDNS `v1.11.3` with `PodDisruptionBudget` and `podAntiAffinity`.
-- **Salt SRE operations**: Master uses `keep_jobs: 48`, `gather_job_timeout: 15`, `worker_threads: 5`, and presence-only `orch.update-etc-hosts`. Minions use jittered schedules and sync `sklite` (`sklite.health`, `sklite.certs`, `sklite.drift`, `sklite.summary`) plus a live `/etc/motd` status banner. Production overrides are rendered from `inventory/cluster.yaml` into `salt/pillar/<env>/`.
+- **Salt SRE and continuous enforcement**: Master uses `keep_jobs: 48`, `gather_job_timeout: 15`, `worker_threads: 5`, and presence-only `orch.update-etc-hosts`. Minions sync `sklite` (`sklite.health`, `sklite.certs`, `sklite.drift`, `sklite.enforce`, `sklite.summary`), render `/etc/motd`, and run guarded three-tier continuous enforcement: hourly safe-tier self-healing (`sysctl`, `etc-hosts`, `chrony`, `motd`, `swap.disable`, skipped automatically whenever `*_in_progress` orchestration locks are set), 4-hour read-only full config drift audits (`state.highstate test=True`), and Master-driven serialized full enforcement (`orch.enforce`, etcd health gate + `batch: 1`). Production overrides are rendered from `inventory/cluster.yaml` into `salt/pillar/<env>/`.
 
 ## Quickstart
 
@@ -86,6 +86,7 @@ make deploy-plan INVENTORY=inventory/cluster.yaml
 make deploy-health INVENTORY=inventory/cluster.yaml
 make deploy-certs INVENTORY=inventory/cluster.yaml
 make deploy-drift INVENTORY=inventory/cluster.yaml
+make deploy-enforce INVENTORY=inventory/cluster.yaml
 make deploy-backup INVENTORY=inventory/cluster.yaml
 make deploy-rotate-certs INVENTORY=inventory/cluster.yaml
 make deploy-rotate-encryption-key INVENTORY=inventory/cluster.yaml

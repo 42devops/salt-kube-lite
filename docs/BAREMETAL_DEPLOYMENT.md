@@ -54,10 +54,14 @@ make offline-bundle ARCH=amd64 env=prod
 ## Day-2 operations
 
 ```bash
-# Health, certificate expiry, and binary version drift audits
+# Health, certificate expiry, and binary/config drift audits
 make deploy-health INVENTORY=inventory/cluster.yaml
 make deploy-certs INVENTORY=inventory/cluster.yaml
 make deploy-drift INVENTORY=inventory/cluster.yaml
+
+# Three-tier continuous enforcement: preview full config diffs or enforce serially (etcd health gate + batch: 1)
+./scripts/deploy-baremetal.sh -i inventory/cluster.yaml enforce --test
+make deploy-enforce INVENTORY=inventory/cluster.yaml
 
 # Online zero-downtime aesgcm Secret encryption key rotation
 make deploy-rotate-encryption-key INVENTORY=inventory/cluster.yaml

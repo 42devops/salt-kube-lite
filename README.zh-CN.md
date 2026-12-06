@@ -43,7 +43,7 @@ salt-kube-lite/
 - **PKI 与安全**：禁用 `open_mode` 和 `auto_accept`，通过 Salt `x509_v2` 角色签名策略（`kube_master`、`kube_node`、`kube_proxy`）签发 365 天 2048 位 RSA 叶子证书与 4096 位根 CA，Mine ACL 限制私钥仅对控制面可见；etcd 启用 `aesgcm` Secret 静态加密并支持零停机在线轮换；所有控制面与 kubelet 端口强制 TLS 1.2+。
 - **控制面与高可用**：`kube-apiserver` 自动计算 `--apiserver-count` 并限制并发请求（`400`/`200`）；`kube-controller-manager` 与 `kube-scheduler` 绑定 `127.0.0.1` 并启用选主；工作节点通过本地 HAProxy（`127.0.0.1:16443`）执行主动 TCP 健康检查与故障会话秒断（`on-marked-down shutdown-sessions`），或切换 `lb_mode: external` 对接外部 VIP；etcd 启用 8 GiB 配额、自动压缩、本地监控端口（`2381`）、每日快照备份与恢复演练及每周错峰碎片整理。
 - **工作节点与网络**：关键守护进程配置 `OOMScoreAdjust=-999` 与 `LimitNOFILE=1048576`；`kubelet` 启用 Webhook 鉴权、`podPidsLimit: 4096`、资源预留、软硬驱逐与优雅关机；网络支持 CNI `bridge`（带持久化 Pod 路由）或 Cilium `1.16.5`（可选 `kubeProxyReplacement`），支持 `iptables`/`ipvs`（`strictARP: true`），CoreDNS `v1.11.3` 带 `PodDisruptionBudget` 与反亲和。
-- **Salt SRE 运维**：Master 限制任务缓存（`keep_jobs: 48`）、收敛超时（`gather_job_timeout: 15`）、5 工作线程，且仅在节点真实上下线时触发 `orch.update-etc-hosts`；Minion 同步 `sklite` 模块（`sklite.health`、`sklite.certs`、`sklite.drift`、`sklite.summary`）并渲染实时 `/etc/motd`。生产覆盖由 `inventory/cluster.yaml` 渲染至 `salt/pillar/<env>/`。
+- **Salt SRE 与持续期望状态收敛**：Master 限制任务缓存（`keep_jobs: 48`）、收敛超时（`gather_job_timeout: 15`）、5 工作线程，且仅在节点真实上下线时触发 `orch.update-etc-hosts`；Minion 同步 `sklite`（`health`、`certs`、`drift`、`enforce`、`summary`）、渲染实时 `/etc/motd`，并启用带安全护栏的三层持续收敛：每小时自动自愈无破坏底座配置（`sysctl`、`etc-hosts`、`chrony`、`motd`、`swap.disable`，存在 `*_in_progress` 编排锁时自动跳过）、每 4 小时全量只读配置漂移审计（`state.highstate test=True`），以及 Master 侧串行全量收敛（`orch.enforce`，带 etcd 健康门禁与 `batch: 1`）。生产覆盖由 `inventory/cluster.yaml` 渲染至 `salt/pillar/<env>/`。
 
 ## 快速开始
 
@@ -86,6 +86,7 @@ make deploy-plan INVENTORY=inventory/cluster.yaml
 make deploy-health INVENTORY=inventory/cluster.yaml
 make deploy-certs INVENTORY=inventory/cluster.yaml
 make deploy-drift INVENTORY=inventory/cluster.yaml
+make deploy-enforce INVENTORY=inventory/cluster.yaml
 make deploy-backup INVENTORY=inventory/cluster.yaml
 make deploy-rotate-certs INVENTORY=inventory/cluster.yaml
 make deploy-rotate-encryption-key INVENTORY=inventory/cluster.yaml

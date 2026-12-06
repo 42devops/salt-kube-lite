@@ -14,6 +14,7 @@ ensure /etc/pki/issued_certs:
 /etc/salt/minion.d/signing_policies.conf:
   file.managed:
     - source: salt://caserver/files/signing_policies.conf
+    - mode: '0640'
 
 start salt-minion service:
   service.running:

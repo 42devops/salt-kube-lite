@@ -66,6 +66,7 @@ kube-scheduler_running:
 kube-scheduler-health-check:
   cmd.run:
     - name: curl -fsSk --max-time 5 https://127.0.0.1:10259/healthz
+    - unless: curl -fsSk --max-time 5 https://127.0.0.1:10259/healthz
     - retry:
         attempts: 15
         interval: 1

@@ -85,6 +85,7 @@ kubelet_running:
 kubelet-health-check:
   cmd.run:
     - name: curl -fsS --max-time 5 http://127.0.0.1:10248/healthz
+    - unless: curl -fsS --max-time 5 http://127.0.0.1:10248/healthz
     - retry:
         attempts: 15
         interval: 1
