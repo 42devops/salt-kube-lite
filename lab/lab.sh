@@ -85,7 +85,8 @@ resolve_upstream_dns() {
 }
 
 start_one_node() {
-  local n="$1" pubkey="$2" flags=() ports=(-p "127.0.0.1:$(ssh_port_of "$n"):22") vols=()
+  local n="$1" pubkey="$2" flags=() vols=()
+  local ports=(-p "127.0.0.1:$(ssh_port_of "$n"):22")
   if [ "${ENGINE_KIND}" = "podman" ]; then
     flags=(--privileged --systemd=always --cgroupns=private --tmpfs /run --tmpfs /tmp)
   else
